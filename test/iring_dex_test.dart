@@ -312,13 +312,13 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Iring-Dex'), findsOneWidget);
-        expect(find.text('Species Catalog'), findsOneWidget);
-        expect(find.text('Sightings Album'), findsOneWidget);
-        expect(find.text('All Species'), findsOneWidget);
-        expect(find.text('Puspin Native'), findsOneWidget);
+        expect(find.text('Breeds'), findsOneWidget);
+        expect(find.text('My Photos'), findsOneWidget);
+        expect(find.text('All'), findsOneWidget);
+        expect(find.text('Puspin'), findsOneWidget);
 
-        // Switch to Sightings Album tab
-        await tester.tap(find.text('Sightings Album'));
+        // Switch to My Photos tab
+        await tester.tap(find.text('My Photos'));
         await tester.pumpAndSettle();
 
         expect(find.byType(CustomScrollView), findsOneWidget);

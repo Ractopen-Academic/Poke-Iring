@@ -81,46 +81,68 @@ void main() {
   });
 
   group('PawQuestsRepositoryImpl', () {
-    test('generates daily and weekly quests and updates progress', () async {
-      final repo = PawQuestsRepositoryImpl();
-      const userId = 'explorer_test_1';
+    test(
+      'generates daily and weekly quests and updates progress via scan & boop',
+      () async {
+        final repo = PawQuestsRepositoryImpl();
+        const userId = 'explorer_test_1';
 
-      final quests = await repo.watchQuests(userId).first;
-      expect(quests.length, greaterThanOrEqualTo(5));
+        final quests = await repo.watchQuests(userId).first;
+        expect(quests.length, greaterThanOrEqualTo(5));
+        expect(
+          quests.any(
+            (q) => q.type == QuestType.steps || q.type == QuestType.distance,
+          ),
+          isFalse,
+        );
 
-      final dailySteps = quests.firstWhere((q) => q.type == QuestType.steps);
-      expect(dailySteps.category, equals(QuestCategory.daily));
+        final dailyScan = quests.firstWhere(
+          (q) =>
+              q.category == QuestCategory.daily &&
+              (q.type == QuestType.scanCat || q.type == QuestType.scanBreed),
+        );
+        final targetBreed = dailyScan.targetBreed ?? 'Puspin';
 
-      // Sync health progress
-      final completedSteps = dailySteps.targetValue.toInt() + 100;
-      await repo.syncHealthProgress(
-        userId: userId,
-        stepsToday: completedSteps,
-        distanceKm: 1.5,
-      );
+        // Record enough scans at 5:30 PM (covers scanCat, scanBreed, and goldenHour)
+        final scanTime = DateTime(2026, 11, 29, 17, 30);
+        for (var i = 0; i < dailyScan.targetValue.ceil(); i++) {
+          await repo.recordCatScan(
+            userId: userId,
+            breed: targetBreed,
+            coatPattern: targetBreed,
+            timestamp: scanTime,
+          );
+        }
 
-      final updatedQuests = await repo.watchQuests(userId).first;
-      final updatedSteps = updatedQuests.firstWhere(
-        (q) => q.id == dailySteps.id,
-      );
+        // Also exercise boop tracking
+        await repo.recordBoop(userId: userId);
 
-      expect(updatedSteps.currentValue, equals(completedSteps.toDouble()));
-      expect(updatedSteps.isCompleted, isTrue);
+        final updatedQuests = await repo.watchQuests(userId).first;
+        final updatedScan = updatedQuests.firstWhere(
+          (q) => q.id == dailyScan.id,
+        );
 
-      // Claim reward
-      final claimedPoints = await repo.claimReward(
-        userId: userId,
-        questId: dailySteps.id,
-      );
-      expect(claimedPoints, equals(updatedSteps.rewardPawPoints));
+        expect(
+          updatedScan.currentValue,
+          greaterThanOrEqualTo(dailyScan.targetValue),
+        );
+        expect(updatedScan.isCompleted, isTrue);
 
-      // Attempt duplicate claim
-      final duplicatePoints = await repo.claimReward(
-        userId: userId,
-        questId: dailySteps.id,
-      );
-      expect(duplicatePoints, equals(0));
-    });
+        // Claim reward
+        final claimedPoints = await repo.claimReward(
+          userId: userId,
+          questId: dailyScan.id,
+        );
+        expect(claimedPoints, equals(updatedScan.rewardPawPoints));
+
+        // Attempt duplicate claim
+        final duplicatePoints = await repo.claimReward(
+          userId: userId,
+          questId: dailyScan.id,
+        );
+        expect(duplicatePoints, equals(0));
+      },
+    );
   });
 
   group('Paw Quests Presentation Widgets', () {

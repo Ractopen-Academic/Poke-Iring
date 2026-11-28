@@ -33,7 +33,7 @@ void main() {
         expect(find.text('Leaderboard'), findsOneWidget);
         expect(find.text('Paw Points'), findsOneWidget);
         expect(find.text('Most Snapped'), findsOneWidget);
-        expect(find.text('Most Walked'), findsOneWidget);
+        expect(find.text('Most Walked'), findsNothing);
 
         expect(find.textContaining('Central Visayas (300)'), findsOneWidget);
         expect(find.byType(PodiumView), findsOneWidget);

@@ -93,12 +93,17 @@ void main() {
       expect(find.text('Calico Dark'), findsWidgets);
       expect(find.text('Calico Light'), findsOneWidget);
 
-      // Cache & Cloud Synchronization Group
-      expect(find.text('Cache & Cloud Synchronization'), findsOneWidget);
-      expect(find.text('Force Cloud Recache'), findsOneWidget);
-      expect(find.text('Purge Offline & Test Cache'), findsOneWidget);
+      // App Guide & Testing Group
+      expect(find.text('App Guide & Testing'), findsOneWidget);
+      expect(find.text('Test First-Time Experience'), findsOneWidget);
+      expect(find.text('Always Show Guide'), findsOneWidget);
 
-      // Download Dev APK option in Explorer Account Settings
+      // Offline Maps & Data Group
+      expect(find.text('Offline Maps & Data'), findsOneWidget);
+      expect(find.text('Refresh App Data'), findsOneWidget);
+      expect(find.text('Clear Saved Cache'), findsOneWidget);
+
+      // Download Dev APK option in Account Settings
       expect(find.text('Download Dev APK'), findsOneWidget);
 
       // Sign Out Button
@@ -129,7 +134,7 @@ void main() {
 
       expect(find.text('GitHub Actions Dev Release'), findsOneWidget);
       expect(find.text('Copy Link'), findsOneWidget);
-      expect(find.text('Download APK'), findsOneWidget);
+      expect(find.text('Download Android 14'), findsOneWidget);
 
       await tester.tap(find.text('Copy Link'));
       await tester.pump(const Duration(milliseconds: 300));
@@ -149,8 +154,8 @@ void main() {
       await tester.tap(find.text('Settings'));
       await tester.pump(const Duration(milliseconds: 250));
 
-      // Initially Developer & System Tools is hidden for non-admin
-      expect(find.text('Developer & System Tools'), findsNothing);
+      // Initially Developer Tools is hidden for non-admin
+      expect(find.text('Developer Tools'), findsNothing);
 
       // Find build version footer and tap 5 times
       final footerFinder = find.byKey(const ValueKey('dashboard_dev_footer'));
@@ -163,8 +168,8 @@ void main() {
       }
       await tester.pump(const Duration(milliseconds: 300));
 
-      // Now Developer & System Tools should be revealed
-      expect(find.text('Developer & System Tools'), findsOneWidget);
+      // Now Developer Tools should be revealed
+      expect(find.text('Developer Tools'), findsOneWidget);
       expect(find.text('AI Vision Engine'), findsOneWidget);
 
       await tester.pump(const Duration(milliseconds: 600));

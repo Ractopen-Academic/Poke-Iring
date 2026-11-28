@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/services/data_purge_service.dart';
+import '../../../../core/utils/geohash_utils.dart';
 import '../../../achievements/data/repositories/achievements_repository_impl.dart';
 import '../../../quests/data/repositories/paw_quests_repository_impl.dart';
 import '../../domain/entities/cat_sighting.dart';
@@ -261,6 +262,7 @@ class FirebaseSightingsDataSource {
           PawQuestsRepositoryImpl.instance.recordCatScan(
             userId: sighting.userId,
             breed: sighting.breed,
+            coatPattern: sighting.coatPattern,
             timestamp: sighting.createdAt,
           ),
         );
@@ -280,6 +282,7 @@ class FirebaseSightingsDataSource {
       PawQuestsRepositoryImpl.instance.recordCatScan(
         userId: sighting.userId,
         breed: sighting.breed,
+        coatPattern: sighting.coatPattern,
         timestamp: sighting.createdAt,
       ),
     );
@@ -329,13 +332,28 @@ class FirebaseSightingsDataSource {
     required double longitude,
     double radiusKm = 5.0,
   }) async* {
+    List<CatSighting> filterNearby(List<CatSighting> source) {
+      if (radiusKm <= 0 || (latitude == 0 && longitude == 0)) {
+        return source;
+      }
+      return source.where((s) {
+        return GeohashUtils.distanceKm(
+              latitude,
+              longitude,
+              s.latitude,
+              s.longitude,
+            ) <=
+            radiusKm;
+      }).toList();
+    }
+
     if (_isFirebaseAvailable) {
       try {
         final db = firestore ?? FirebaseFirestore.instance;
         yield* db
             .collection('sightings')
             .orderBy('createdAt', descending: true)
-            .limit(40)
+            .limit(100)
             .snapshots()
             .map((snapshot) {
               final list = snapshot.docs.map((doc) {
@@ -349,7 +367,7 @@ class FirebaseSightingsDataSource {
                 return CatSighting.fromMap(data);
               }).toList();
 
-              return list;
+              return filterNearby(list);
             });
         return;
       } catch (e) {
@@ -359,8 +377,10 @@ class FirebaseSightingsDataSource {
       }
     }
 
-    yield List.unmodifiable(_localSightings);
-    yield* _localStreamController.stream;
+    yield List.unmodifiable(filterNearby(_localSightings));
+    yield* _localStreamController.stream.map(
+      (list) => List.unmodifiable(filterNearby(list)),
+    );
   }
 
   Stream<List<CatSighting>> watchSightingsByUser(String userId) async* {

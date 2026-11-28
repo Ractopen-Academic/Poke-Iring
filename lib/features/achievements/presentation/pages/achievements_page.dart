@@ -63,12 +63,21 @@ class _AchievementsPageState extends State<AchievementsPage> {
         builder: (context, snapshot) {
           final allTracks = snapshot.data ?? [];
 
-          // Compute overall stats across all 100 milestones
+          final visibleTracks = allTracks
+              .where(
+                (track) =>
+                    track.id != 'movement_steps' &&
+                    track.id != 'movement_distance' &&
+                    track.id != 'movement_calories',
+              )
+              .toList();
+
+          // Compute overall stats across active milestones
           int totalMilestonesCount = 0;
           int unlockedMilestonesCount = 0;
           int totalPointsEarned = 0;
 
-          for (final track in allTracks) {
+          for (final track in visibleTracks) {
             for (final m in track.milestones) {
               totalMilestonesCount++;
               if (m.isUnlocked(track.currentProgress)) {
@@ -80,7 +89,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
             }
           }
 
-          final filteredTracks = allTracks.where((track) {
+          final filteredTracks = visibleTracks.where((track) {
             final matchesCategory =
                 _selectedCategory == AchievementCategory.all ||
                 track.category == _selectedCategory;
@@ -132,7 +141,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                               color: AppColors.dynamicTextPrimary,
                             ),
                             decoration: InputDecoration(
-                              hintText: 'Search 100 tiered achievements...',
+                              hintText: 'Search tiered achievements...',
                               hintStyle: TextStyle(
                                 fontSize: 13,
                                 color: AppColors.dynamicTextSecondary,
@@ -156,37 +165,43 @@ class _AchievementsPageState extends State<AchievementsPage> {
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           child: Row(
-                            children: AchievementCategory.values.map((cat) {
-                              final isSelected = _selectedCategory == cat;
-                              return Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  label: Text(cat.label),
-                                  selected: isSelected,
-                                  onSelected: (_) =>
-                                      setState(() => _selectedCategory = cat),
-                                  labelStyle: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: isSelected
-                                        ? FontWeight.w700
-                                        : FontWeight.w600,
-                                    color: isSelected
-                                        ? Colors.white
-                                        : AppColors.dynamicTextPrimary,
-                                  ),
-                                  selectedColor: AppColors.primary,
-                                  backgroundColor: AppColors.dynamicSurface,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(20),
-                                    side: BorderSide(
-                                      color: isSelected
-                                          ? AppColors.primary
-                                          : AppColors.dynamicBorder,
+                            children: AchievementCategory.values
+                                .where(
+                                  (cat) => cat != AchievementCategory.movement,
+                                )
+                                .map((cat) {
+                                  final isSelected = _selectedCategory == cat;
+                                  return Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: ChoiceChip(
+                                      label: Text(cat.label),
+                                      selected: isSelected,
+                                      onSelected: (_) => setState(
+                                        () => _selectedCategory = cat,
+                                      ),
+                                      labelStyle: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: isSelected
+                                            ? FontWeight.w700
+                                            : FontWeight.w600,
+                                        color: isSelected
+                                            ? Colors.white
+                                            : AppColors.dynamicTextPrimary,
+                                      ),
+                                      selectedColor: AppColors.primary,
+                                      backgroundColor: AppColors.dynamicSurface,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(20),
+                                        side: BorderSide(
+                                          color: isSelected
+                                              ? AppColors.primary
+                                              : AppColors.dynamicBorder,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ),
-                              );
-                            }).toList(),
+                                  );
+                                })
+                                .toList(),
                           ),
                         ),
                       ],

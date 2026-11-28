@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pokeiring/core/constants/app_colors.dart';
 import 'package:pokeiring/core/network/network_info.dart';
 import 'package:pokeiring/core/services/location_service.dart';
+import 'package:pokeiring/core/services/onboarding_tutorial_service.dart';
 import 'package:pokeiring/core/utils/auth_error_formatter.dart';
 import 'package:pokeiring/core/widgets/calico_ui_kit.dart';
 import 'package:pokeiring/features/auth/domain/entities/auth_user.dart';
@@ -134,6 +135,7 @@ void main() {
     for (final event in events) {
       await EventPopupModal.markDismissedToday(event.id);
     }
+    await OnboardingTutorialService.instance.markAllSkipped(testUser.id);
   });
 
   group('Calico UI Kit & Navigation Components', () {
@@ -506,6 +508,52 @@ void main() {
         expect(recenterFinder, findsOneWidget);
         final recenterRect = tester.getRect(recenterFinder);
         expect(recenterRect.bottom, greaterThan(0));
+      },
+    );
+
+    testWidgets(
+      'MainNavigationShell shows first-use Home tutorial with Skip button for new users',
+      (tester) async {
+        const freshTutUser = AuthUser(
+          id: 'fresh-tutorial-user',
+          email: 'tut@example.com',
+          displayName: 'GuideExplorer',
+          emailVerified: true,
+        );
+        await TerritoryServiceImpl.instance.updateTerritory(
+          freshTutUser.id,
+          ExplorerTerritory.defaultTerritory.copyWith(
+            isHomeConfirmed: true,
+            lockedAt: DateTime(2026, 10, 1),
+          ),
+        );
+        MainNavigationShell.resetSession();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MainNavigationShell(
+              user: freshTutUser,
+              authRepository: const _FakeAuthRepository(freshTutUser),
+              networkInfo: _FakeNetworkInfo(),
+              locationService: _FakeLocationService(),
+              initialOnline: true,
+              initialLocationStatus: LocationAccessStatus.granted,
+            ),
+          ),
+        );
+
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(find.text('HOME GUIDE · 1/4'), findsOneWidget);
+        expect(find.text('Skip'), findsOneWidget);
+
+        await tester.tap(find.text('Skip'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(find.text('HOME GUIDE · 1/4'), findsNothing);
       },
     );
   });

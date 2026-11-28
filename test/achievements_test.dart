@@ -254,7 +254,7 @@ void main() {
 
         expect(find.text('Achievements & Titles'), findsOneWidget);
         expect(find.text('Trophy Case Progress'), findsOneWidget);
-        expect(find.text('Movement'), findsOneWidget);
+        expect(find.text('Movement'), findsNothing);
         expect(find.text('Discovery'), findsOneWidget);
       },
     );

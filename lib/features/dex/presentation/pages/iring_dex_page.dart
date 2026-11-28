@@ -25,8 +25,16 @@ enum DexFilterTier { all, puspin, rare, mythic }
 class IringDexPage extends StatefulWidget {
   final AuthUser user;
   final DexRepository? repository;
+  final GlobalKey? viewTabsKey;
+  final GlobalKey? searchButtonKey;
 
-  const IringDexPage({super.key, required this.user, this.repository});
+  const IringDexPage({
+    super.key,
+    required this.user,
+    this.repository,
+    this.viewTabsKey,
+    this.searchButtonKey,
+  });
 
   @override
   State<IringDexPage> createState() => _IringDexPageState();
@@ -156,6 +164,7 @@ class _IringDexPageState extends State<IringDexPage> {
         surfaceTintColor: Colors.transparent,
         actions: [
           IconButton(
+            key: widget.searchButtonKey,
             tooltip: _isSearching ? 'Close Search' : 'Search Dex',
             icon: Icon(
               _isSearching ? Icons.close_rounded : Icons.search_rounded,
@@ -248,6 +257,7 @@ class _IringDexPageState extends State<IringDexPage> {
 
   Widget _buildSegmentedTab(int sightingsCount, int totalSpecies) {
     return Container(
+      key: widget.viewTabsKey,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: AppColors.dynamicChromeTrack,
@@ -258,7 +268,7 @@ class _IringDexPageState extends State<IringDexPage> {
         children: [
           Expanded(
             child: _TabButton(
-              title: 'Species Catalog',
+              title: 'Breeds',
               subtitle: '$totalSpecies Total',
               isSelected: _viewMode == DexViewMode.catalog,
               onTap: () => setState(() => _viewMode = DexViewMode.catalog),
@@ -266,7 +276,7 @@ class _IringDexPageState extends State<IringDexPage> {
           ),
           Expanded(
             child: _TabButton(
-              title: 'Sightings Album',
+              title: 'My Photos',
               subtitle: '$sightingsCount Photos',
               isSelected: _viewMode == DexViewMode.album,
               onTap: () => setState(() => _viewMode = DexViewMode.album),
@@ -291,13 +301,13 @@ class _IringDexPageState extends State<IringDexPage> {
       clipBehavior: Clip.none,
       child: Row(
         children: [
-          _filterChip(label: 'All Species', tier: DexFilterTier.all),
+          _filterChip(label: 'All', tier: DexFilterTier.all),
           const SizedBox(width: 8),
-          _filterChip(label: 'Puspin Native', tier: DexFilterTier.puspin),
+          _filterChip(label: 'Puspin', tier: DexFilterTier.puspin),
           const SizedBox(width: 8),
-          _filterChip(label: 'Rare Breeds', tier: DexFilterTier.rare),
+          _filterChip(label: 'Rare', tier: DexFilterTier.rare),
           const SizedBox(width: 8),
-          _filterChip(label: 'Mythic Encounters', tier: DexFilterTier.mythic),
+          _filterChip(label: 'Mythic', tier: DexFilterTier.mythic),
           const SizedBox(width: 24),
         ],
       ),

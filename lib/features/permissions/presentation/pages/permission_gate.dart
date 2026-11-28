@@ -48,7 +48,7 @@ class _PermissionGateState extends State<PermissionGate> {
       _needsCamera = cameraState != AppPermissionState.granted;
       _isLoading = false;
       if (_needsLocation || _needsCamera) {
-        _message = 'Enable GPS patrol tracking and camera scanning so you can spot neighborhood cats.';
+        _message = 'Turn on location and camera so you can take cat photos and pin them on the map.';
       } else {
         _message = 'Ready to explore.';
       }
@@ -258,7 +258,7 @@ class _PermissionGateState extends State<PermissionGate> {
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            'PATROL GEAR CHECK',
+                            'QUICK SETUP',
                             style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w800,
@@ -281,7 +281,7 @@ class _PermissionGateState extends State<PermissionGate> {
                       child: Column(
                         children: [
                           Text(
-                            'Before you explore',
+                            'Allow Location & Camera',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 22,
@@ -304,14 +304,14 @@ class _PermissionGateState extends State<PermissionGate> {
                           _buildPermissionTile(
                             icon: Icons.explore_outlined,
                             title: 'Location access',
-                            subtitle: 'Pins nearby street cat sightings and charts your barangay patrol.',
+                            subtitle: 'Shows nearby cats and pins your sightings on the map.',
                             required: true,
                             granted: !_needsLocation,
                           ),
                           _buildPermissionTile(
                             icon: Icons.photo_camera_outlined,
                             title: 'Camera access',
-                            subtitle: 'Captures cat sightings and classifies coats for your Iring-Dex.',
+                            subtitle: 'Lets you take cat photos and check their breed.',
                             required: true,
                             granted: !_needsCamera,
                           ),
@@ -341,7 +341,7 @@ class _PermissionGateState extends State<PermissionGate> {
                                   ),
                                 ),
                                 child: const Text(
-                                  'Allow Explorer Access',
+                                  'Allow Access',
                                   style: TextStyle(
                                     fontSize: 14.5,
                                     fontWeight: FontWeight.w800,

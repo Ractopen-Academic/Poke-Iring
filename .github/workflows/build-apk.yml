@@ -1,6 +1,12 @@
 name: Build Android APK
 
 on:
+  push:
+    branches:
+      - development
+      - main
+    paths-ignore:
+      - '**.md'
   workflow_dispatch:
     inputs:
       build_type:
@@ -11,6 +17,10 @@ on:
         options:
           - release
           - debug
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write

@@ -109,9 +109,16 @@ class PawQuestsRepositoryImpl implements PawQuestsRepository {
       } catch (_) {}
     }
 
-    // 1. Fetch active pool from datasource
+    // 1. Fetch active pool from datasource, excluding retired step/distance quests
     final pool = await _questDataSource.getQuestPool();
-    final activeTemplates = pool.where((t) => t.isActive).toList();
+    final activeTemplates = pool
+        .where(
+          (t) =>
+              t.isActive &&
+              t.type != QuestType.steps &&
+              t.type != QuestType.distance,
+        )
+        .toList();
     final effectivePool = activeTemplates.isNotEmpty
         ? activeTemplates
         : QuestTemplate.defaultCatalog();
@@ -133,27 +140,34 @@ class PawQuestsRepositoryImpl implements PawQuestsRepository {
     );
     final weekKey = _currentWeekKey(now);
 
-    // Seeded selection for daily quests
+    // Seeded selection for daily quests (up to 3 distinct slots)
     final activeDaily = effectivePool
         .where((t) => t.category == QuestCategory.daily)
         .toList();
     final dailyRandom = Random(dateKey.hashCode);
     activeDaily.shuffle(dailyRandom);
 
-    final stepsTpl = activeDaily.firstWhere(
-      (t) => t.type == QuestType.steps,
-      orElse: () => QuestTemplate.defaultCatalog()[0],
-    );
-    final distTpl = activeDaily.firstWhere(
-      (t) => t.type == QuestType.distance && t.id != stepsTpl.id,
-      orElse: () => QuestTemplate.defaultCatalog()[3],
-    );
-    final encounterTpl = activeDaily.firstWhere(
-      (t) => t.id != stepsTpl.id && t.id != distTpl.id,
-      orElse: () => QuestTemplate.defaultCatalog()[6],
-    );
+    final selectedDaily = <QuestTemplate>[];
+    void pickDaily(bool Function(QuestTemplate) predicate) {
+      for (final tpl in activeDaily) {
+        if (!selectedDaily.any((s) => s.id == tpl.id) && predicate(tpl)) {
+          selectedDaily.add(tpl);
+          return;
+        }
+      }
+    }
 
-    final selectedDaily = [stepsTpl, distTpl, encounterTpl];
+    pickDaily(
+      (t) => t.type == QuestType.scanCat || t.type == QuestType.goldenHour,
+    );
+    pickDaily((t) => t.type == QuestType.scanBreed);
+    pickDaily((t) => t.type == QuestType.boopSightings);
+    for (final tpl in activeDaily) {
+      if (selectedDaily.length >= 3) break;
+      if (!selectedDaily.any((s) => s.id == tpl.id)) {
+        selectedDaily.add(tpl);
+      }
+    }
 
     // Seeded selection for weekly quests
     final activeWeekly = effectivePool
@@ -341,6 +355,7 @@ class PawQuestsRepositoryImpl implements PawQuestsRepository {
   Future<void> recordCatScan({
     required String userId,
     required String breed,
+    String coatPattern = '',
     required DateTime timestamp,
   }) async {
     try {
@@ -352,19 +367,47 @@ class PawQuestsRepositoryImpl implements PawQuestsRepository {
       final current = prefs.getDouble(bountyKey) ?? 0.0;
       await prefs.setDouble(bountyKey, current + 1.0);
 
+      final isGoldenHour = timestamp.hour >= 17 && timestamp.hour < 19;
+      final lowerBreed = breed.toLowerCase();
+      final lowerPattern = coatPattern.toLowerCase();
+      final cloudProgressUpdates = <String, double>{};
+
       final quests = await _generateQuests(userId);
       for (final q in quests) {
-        if (q.type == QuestType.scanBreed || q.type == QuestType.scanCat) {
-          if (q.targetBreed == null ||
-              q.targetBreed!.toLowerCase() == breed.toLowerCase() ||
-              breed.toLowerCase().contains(q.targetBreed!.toLowerCase())) {
-            final cur =
-                prefs.getDouble('quest_progress_${userId}_${q.id}') ?? 0.0;
-            await prefs.setDouble(
-              'quest_progress_${userId}_${q.id}',
-              cur + 1.0,
-            );
-          }
+        var matches = false;
+        if (q.type == QuestType.scanCat) {
+          matches = true;
+        } else if (q.type == QuestType.scanBreed) {
+          final target = q.targetBreed?.toLowerCase().trim();
+          matches =
+              target == null ||
+              target.isEmpty ||
+              lowerBreed.contains(target) ||
+              lowerPattern.contains(target);
+        } else if (q.type == QuestType.goldenHour) {
+          matches = isGoldenHour;
+        }
+
+        if (matches) {
+          final cur =
+              prefs.getDouble('quest_progress_${userId}_${q.id}') ?? 0.0;
+          final nextVal = cur + 1.0;
+          await prefs.setDouble('quest_progress_${userId}_${q.id}', nextVal);
+          cloudProgressUpdates[q.id] = nextVal;
+        }
+      }
+
+      if (cloudProgressUpdates.isNotEmpty &&
+          _isFirebaseAvailable &&
+          userId.isNotEmpty) {
+        try {
+          final db = _firestore ?? FirebaseFirestore.instance;
+          await db.collection('users').doc(userId).set({
+            'questProgress': cloudProgressUpdates,
+            'lastActive': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        } catch (e) {
+          debugPrint('Firebase recordCatScan progress sync error: $e');
         }
       }
 
@@ -382,12 +425,29 @@ class PawQuestsRepositoryImpl implements PawQuestsRepository {
       final current = prefs.getDouble(boopKey) ?? 0.0;
       await prefs.setDouble(boopKey, current + 1.0);
 
+      final cloudProgressUpdates = <String, double>{};
       final quests = await _generateQuests(userId);
       for (final q in quests) {
         if (q.type == QuestType.boopSightings) {
           final cur =
               prefs.getDouble('quest_progress_${userId}_${q.id}') ?? 0.0;
-          await prefs.setDouble('quest_progress_${userId}_${q.id}', cur + 1.0);
+          final nextVal = cur + 1.0;
+          await prefs.setDouble('quest_progress_${userId}_${q.id}', nextVal);
+          cloudProgressUpdates[q.id] = nextVal;
+        }
+      }
+
+      if (cloudProgressUpdates.isNotEmpty &&
+          _isFirebaseAvailable &&
+          userId.isNotEmpty) {
+        try {
+          final db = _firestore ?? FirebaseFirestore.instance;
+          await db.collection('users').doc(userId).set({
+            'questProgress': cloudProgressUpdates,
+            'lastActive': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        } catch (e) {
+          debugPrint('Firebase recordBoop progress sync error: $e');
         }
       }
 

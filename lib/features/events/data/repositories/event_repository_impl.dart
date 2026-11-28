@@ -333,14 +333,30 @@ class EventRepositoryImpl implements EventRepository {
         await prefs.setString('user_equipped_border_$userId', borderId);
       }
 
-      final activeEvent = await getActiveEvent();
-      final wallet = await getUserWallet(userId, activeEvent.id);
+      String targetEventId = (await getActiveEvent()).id;
+      if (borderId != null) {
+        final events = await getActiveEvents();
+        FelineEvent? owningEvent;
+        for (final ev in [
+          ...events,
+          ...LocalEventCatalog.defaultActiveEvents,
+        ]) {
+          if (ev.borders.any((b) => b.id == borderId)) {
+            owningEvent = ev;
+            break;
+          }
+        }
+        if (owningEvent != null) {
+          targetEventId = owningEvent.id;
+        }
+      }
+      final wallet = await getUserWallet(userId, targetEventId);
       final updated = borderId == null
           ? wallet.copyWith(clearEquippedBorder: true)
           : wallet.copyWith(equippedBorderId: borderId);
 
       await _persistWallet(updated);
-      _emitUserWallet(userId, activeEvent.id);
+      _emitUserWallet(userId, targetEventId);
 
       final controller = _equippedBorderControllers[userId];
       if (controller != null && !controller.isClosed) {
@@ -426,7 +442,17 @@ class EventRepositoryImpl implements EventRepository {
       return false; // Already completed
     }
 
-    final event = await getActiveEvent();
+    final activeEvents = await getActiveEvents();
+    final allCandidateEvents = [
+      ...activeEvents,
+      ...LocalEventCatalog.defaultActiveEvents,
+    ];
+    final event = allCandidateEvents.firstWhere(
+      (e) => e.id == eventId,
+      orElse: () => activeEvents.isNotEmpty
+          ? activeEvents.first
+          : LocalEventCatalog.activeFestival,
+    );
     final quest = event.quests.firstWhere(
       (q) => q.id == questId,
       orElse: () => EventQuestItem(

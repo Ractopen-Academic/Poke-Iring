@@ -55,11 +55,13 @@ void main() {
       expect(dailyTemplates.length, greaterThanOrEqualTo(8));
       expect(weeklyTemplates.length, greaterThanOrEqualTo(5));
 
-      // Contains steps, distance, scan, and boop quests
-      expect(defaults.any((t) => t.type == QuestType.steps), isTrue);
-      expect(defaults.any((t) => t.type == QuestType.distance), isTrue);
+      // Contains scanCat, goldenHour, scanBreed, and boopSightings (no steps/distance)
+      expect(defaults.any((t) => t.type == QuestType.scanCat), isTrue);
+      expect(defaults.any((t) => t.type == QuestType.goldenHour), isTrue);
       expect(defaults.any((t) => t.type == QuestType.scanBreed), isTrue);
       expect(defaults.any((t) => t.type == QuestType.boopSightings), isTrue);
+      expect(defaults.any((t) => t.type == QuestType.steps), isFalse);
+      expect(defaults.any((t) => t.type == QuestType.distance), isFalse);
     });
   });
 
@@ -115,17 +117,17 @@ void main() {
       final dataSource = FirebaseQuestDataSource.instance;
       final pool = await dataSource.getQuestPool();
 
-      // Deactivate morning prowl
-      final prowl = pool.firstWhere((t) => t.id == 'tpl_morning_prowl');
-      await dataSource.toggleTemplateActive(prowl.id, false);
+      // Deactivate first snap template
+      final firstSnap = pool.firstWhere((t) => t.id == 'tpl_first_snap');
+      await dataSource.toggleTemplateActive(firstSnap.id, false);
 
       final repo = PawQuestsRepositoryImpl();
       final quests = await repo.watchQuests('user_test_inactive').first;
 
-      expect(quests.any((q) => q.id.startsWith('tpl_morning_prowl')), isFalse);
+      expect(quests.any((q) => q.id.startsWith('tpl_first_snap')), isFalse);
 
       // Restore active state
-      await dataSource.toggleTemplateActive(prowl.id, true);
+      await dataSource.toggleTemplateActive(firstSnap.id, true);
     });
   });
 

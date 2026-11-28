@@ -9,6 +9,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/audio_haptic_service.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../core/services/location_service_impl.dart';
+import '../../../../core/utils/geohash_utils.dart';
 import '../../../../core/widgets/feline_status_banner.dart';
 import '../../../scanner/data/repositories/cat_scanner_repository_impl.dart';
 import '../../../scanner/domain/entities/cat_sighting.dart';
@@ -30,6 +31,9 @@ class LiveMapPage extends StatefulWidget {
   final CatScannerRepository? scannerRepository;
   final String currentUserId;
   final bool isMapActive;
+  final GlobalKey? locationBadgeKey;
+  final GlobalKey? compassKey;
+  final GlobalKey? recenterButtonKey;
 
   const LiveMapPage({
     super.key,
@@ -42,6 +46,9 @@ class LiveMapPage extends StatefulWidget {
     this.scannerRepository,
     this.currentUserId = 'default-explorer',
     this.isMapActive = true,
+    this.locationBadgeKey,
+    this.compassKey,
+    this.recenterButtonKey,
   });
 
   @override
@@ -60,6 +67,7 @@ class _LiveMapPageState extends State<LiveMapPage>
   StreamSubscription<List<CatSighting>>? _sightingsSubscription;
   List<CatSighting> _nearbySightings = const [];
   UserLocation? _currentUserLocation;
+  LatLng? _sightingsCenter;
   bool _hasCenteredOnUser = false;
 
   final ValueNotifier<double> _rotationNotifier = ValueNotifier<double>(0.0);
@@ -88,12 +96,15 @@ class _LiveMapPageState extends State<LiveMapPage>
     }
   }
 
-  void _initSightings() {
+  void _initSightings([LatLng? center]) {
+    final target = center ?? _sightingsCenter ?? widget.initialCenter;
+    _sightingsCenter = target;
     _sightingsSubscription?.cancel();
     _sightingsSubscription = _scannerRepository
         .watchNearbySightings(
-          latitude: widget.initialCenter.latitude,
-          longitude: widget.initialCenter.longitude,
+          latitude: target.latitude,
+          longitude: target.longitude,
+          radiusKm: 25.0,
         )
         .listen((sightings) {
           if (mounted) {
@@ -126,12 +137,20 @@ class _LiveMapPageState extends State<LiveMapPage>
       setState(() {
         _currentUserLocation = location;
       });
+      final newLatLng = LatLng(location.latitude, location.longitude);
       if (!_hasCenteredOnUser) {
         _hasCenteredOnUser = true;
-        _mapController.move(
-          LatLng(location.latitude, location.longitude),
-          _mapController.camera.zoom,
-        );
+        _mapController.move(newLatLng, _mapController.camera.zoom);
+      }
+      final watchedCenter = _sightingsCenter ?? widget.initialCenter;
+      if (GeohashUtils.distanceKm(
+            watchedCenter.latitude,
+            watchedCenter.longitude,
+            newLatLng.latitude,
+            newLatLng.longitude,
+          ) >
+          2.0) {
+        _initSightings(newLatLng);
       }
     }
 
@@ -431,6 +450,7 @@ class _LiveMapPageState extends State<LiveMapPage>
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Container(
+                    key: widget.locationBadgeKey,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 8,
@@ -472,33 +492,36 @@ class _LiveMapPageState extends State<LiveMapPage>
                       ],
                     ),
                   ),
-                  Material(
-                    color: AppColors.calicoBlack.withAlpha(235),
-                    shape: CircleBorder(
-                      side: BorderSide(
-                        color: AppColors.primary.withAlpha(85),
-                        width: 1.2,
+                  KeyedSubtree(
+                    key: widget.compassKey,
+                    child: Material(
+                      color: AppColors.calicoBlack.withAlpha(235),
+                      shape: CircleBorder(
+                        side: BorderSide(
+                          color: AppColors.primary.withAlpha(85),
+                          width: 1.2,
+                        ),
                       ),
-                    ),
-                    elevation: 4,
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: _resetToNorth,
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: ValueListenableBuilder<double>(
-                          valueListenable: _rotationNotifier,
-                          builder: (context, rotation, child) {
-                            return Transform.rotate(
-                              angle: -rotation * (math.pi / 180),
-                              child: child,
-                            );
-                          },
-                          child: const RepaintBoundary(
-                            child: CutePawCompassPointer(
-                              size: 28,
-                              padColor: AppColors.primary,
-                              baseColor: Color(0xFFFFFAF4),
+                      elevation: 4,
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: _resetToNorth,
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: ValueListenableBuilder<double>(
+                            valueListenable: _rotationNotifier,
+                            builder: (context, rotation, child) {
+                              return Transform.rotate(
+                                angle: -rotation * (math.pi / 180),
+                                child: child,
+                              );
+                            },
+                            child: const RepaintBoundary(
+                              child: CutePawCompassPointer(
+                                size: 28,
+                                padColor: AppColors.primary,
+                                baseColor: Color(0xFFFFFAF4),
+                              ),
                             ),
                           ),
                         ),
@@ -530,16 +553,19 @@ class _LiveMapPageState extends State<LiveMapPage>
           Positioned(
             right: 16,
             bottom: 108,
-            child: Tooltip(
-              message: 'Recenter on my location',
-              child: ValueListenableBuilder<bool>(
-                valueListenable: _offCenterNotifier,
-                builder: (context, isOffCenter, _) {
-                  return PeekingCatRecenterButton(
-                    onTap: _recenter,
-                    isOffCenter: isOffCenter,
-                  );
-                },
+            child: KeyedSubtree(
+              key: widget.recenterButtonKey,
+              child: Tooltip(
+                message: 'Recenter on my location',
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: _offCenterNotifier,
+                  builder: (context, isOffCenter, _) {
+                    return PeekingCatRecenterButton(
+                      onTap: _recenter,
+                      isOffCenter: isOffCenter,
+                    );
+                  },
+                ),
               ),
             ),
           ),

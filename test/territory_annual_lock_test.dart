@@ -182,7 +182,7 @@ void main() {
         await tester.tap(find.text('Check Setup'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Official Territory Setup'), findsOneWidget);
+        expect(find.text('Pick Your Home Area'), findsOneWidget);
         expect(find.text('Bankal, Lapu-Lapu City'), findsOneWidget);
         expect(find.text('Confirm & Lock'), findsOneWidget);
 
@@ -190,7 +190,7 @@ void main() {
         await tester.tap(find.text('Confirm & Lock'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Official Territory Setup'), findsNothing);
+        expect(find.text('Pick Your Home Area'), findsNothing);
         final updated = await service.getTerritory('u_test');
         expect(updated.isHomeConfirmed, isTrue);
         expect(updated.lockedAt, isNotNull);

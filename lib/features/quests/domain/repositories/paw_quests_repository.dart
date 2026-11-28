@@ -12,6 +12,7 @@ abstract class PawQuestsRepository {
   Future<void> recordCatScan({
     required String userId,
     required String breed,
+    String coatPattern = '',
     required DateTime timestamp,
   });
 

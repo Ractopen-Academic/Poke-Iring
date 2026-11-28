@@ -8,6 +8,7 @@ import '../../../../core/constants/app_version.dart';
 import '../../../../core/services/apk_download_service.dart';
 import '../../../../core/services/app_cache_coordinator.dart';
 import '../../../../core/services/data_purge_service.dart';
+import '../../../../core/services/onboarding_tutorial_service.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../achievements/presentation/pages/achievements_page.dart';
 import '../../../auth/domain/entities/auth_user.dart';
@@ -29,6 +30,7 @@ class DashboardPage extends StatefulWidget {
   final AuthRepository authRepository;
   final TerritoryService? territoryService;
   final VoidCallback? onOpenMap;
+  final VoidCallback? onTestFirstExperience;
 
   const DashboardPage({
     super.key,
@@ -36,6 +38,7 @@ class DashboardPage extends StatefulWidget {
     required this.authRepository,
     this.territoryService,
     this.onOpenMap,
+    this.onTestFirstExperience,
   });
 
   @override
@@ -50,12 +53,25 @@ class _DashboardPageState extends State<DashboardPage> {
   bool _isLoggingOut = false;
   late final TerritoryService _territoryService;
   bool _isAutoDetectingTerritory = false;
+  bool _repeatGuideEveryTime = false;
 
   @override
   void initState() {
     super.initState();
     _territoryService =
         widget.territoryService ?? TerritoryServiceImpl.instance;
+    _loadTutorialRepeatMode();
+  }
+
+  Future<void> _loadTutorialRepeatMode() async {
+    final userId = widget.user.id.isNotEmpty
+        ? widget.user.id
+        : widget.user.email;
+    final enabled = await OnboardingTutorialService.instance
+        .isRepeatEveryTimeEnabled(userId);
+    if (mounted) {
+      setState(() => _repeatGuideEveryTime = enabled);
+    }
   }
 
   Future<void> _runAutoTerritorySync({bool showSpinner = false}) async {
@@ -680,12 +696,68 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
           const SizedBox(height: 18),
           _SettingsGroup(
-            title: 'Cache & Cloud Synchronization',
+            title: 'App Guide & Testing',
+            children: [
+              _SettingsTile(
+                icon: Icons.restart_alt_rounded,
+                title: 'Test First-Time Experience',
+                subtitle: 'Reset guides and start from Home like a new account',
+                onTap: () async {
+                  await OnboardingTutorialService.instance
+                      .triggerFreshExperience(userId);
+                  if (!mounted) return;
+                  if (widget.onTestFirstExperience != null) {
+                    widget.onTestFirstExperience!();
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        backgroundColor: AppColors.primary,
+                        content: Text(
+                          'First-time guide reset. Return to Home to start.',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    );
+                  }
+                },
+                showDivider: true,
+              ),
+              _SettingsTile(
+                icon: Icons.repeat_rounded,
+                title: 'Always Show Guide',
+                subtitle: 'Repeat first-time tips every time you open a screen',
+                trailing: Switch(
+                  value: _repeatGuideEveryTime,
+                  activeThumbColor: AppColors.primary,
+                  activeTrackColor: AppColors.primary.withAlpha(110),
+                  onChanged: (val) async {
+                    setState(() => _repeatGuideEveryTime = val);
+                    await OnboardingTutorialService.instance.setRepeatEveryTime(
+                      userId,
+                      val,
+                    );
+                  },
+                ),
+                onTap: () async {
+                  final next = !_repeatGuideEveryTime;
+                  setState(() => _repeatGuideEveryTime = next);
+                  await OnboardingTutorialService.instance.setRepeatEveryTime(
+                    userId,
+                    next,
+                  );
+                },
+                showDivider: false,
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          _SettingsGroup(
+            title: 'Offline Maps & Data',
             children: [
               _SettingsTile(
                 icon: Icons.download_for_offline_outlined,
-                title: 'Download Offline Map Area',
-                subtitle: 'Select crop rectangle to cache map for offline exploration',
+                title: 'Save Map Area',
+                subtitle: 'Pick an area on the map to use offline',
                 onTap: () async {
                   final t = await TerritoryServiceImpl.instance.getTerritory(
                     widget.user.id.isNotEmpty
@@ -703,8 +775,8 @@ class _DashboardPageState extends State<DashboardPage> {
               ),
               _SettingsTile(
                 icon: Icons.cloud_download_outlined,
-                title: 'Precache Territory Map Tiles',
-                subtitle: 'Pre-download map grid around your saved territory',
+                title: 'Save My Home Map',
+                subtitle: 'Download map tiles around your home area',
                 onTap: () async {
                   final t = await TerritoryServiceImpl.instance.getTerritory(
                     widget.user.id.isNotEmpty
@@ -723,14 +795,14 @@ class _DashboardPageState extends State<DashboardPage> {
               ),
               _SettingsTile(
                 icon: Icons.sync_rounded,
-                title: 'Force Cloud Recache',
-                subtitle: 'Synchronize local catalogs with Firebase',
+                title: 'Refresh App Data',
+                subtitle: 'Reload latest cats, quests, and events',
                 onTap: _handleForceRecache,
               ),
               _SettingsTile(
                 icon: Icons.cleaning_services_outlined,
-                title: 'Purge Offline & Test Cache',
-                subtitle: 'Clear persistent memory & reset test state',
+                title: 'Clear Saved Cache',
+                subtitle: 'Clear offline files and reset local cache',
                 onTap: _handlePurgeTestData,
                 showDivider: false,
               ),
@@ -739,12 +811,12 @@ class _DashboardPageState extends State<DashboardPage> {
           if (showDevTools) ...[
             const SizedBox(height: 18),
             _SettingsGroup(
-              title: 'Developer & System Tools',
+              title: 'Developer Tools',
               children: [
                 _SettingsTile(
                   icon: Icons.psychology_outlined,
                   title: 'AI Vision Engine',
-                  subtitle: 'Configure vision classifier API keys',
+                  subtitle: 'Set your personal Gemini API key',
                   onTap: () => AiVisionSettingsSheet.show(context),
                   showDivider: false,
                 ),
@@ -753,11 +825,11 @@ class _DashboardPageState extends State<DashboardPage> {
           ],
           const SizedBox(height: 18),
           _SettingsGroup(
-            title: 'Explorer Account',
+            title: 'Account',
             children: [
               _SettingsTile(
                 icon: Icons.email_outlined,
-                title: 'Registered Email',
+                title: 'Email',
                 subtitle: widget.user.email,
                 trailing: const Icon(
                   Icons.verified_rounded,
@@ -777,7 +849,7 @@ class _DashboardPageState extends State<DashboardPage> {
               _SettingsTile(
                 icon: Icons.info_outline_rounded,
                 title: 'About Poke: Iring',
-                subtitle: 'Version specifications & architecture',
+                subtitle: 'App version and info',
                 onTap: _showAboutDialog,
                 showDivider: false,
               ),
@@ -804,20 +876,20 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Widget _buildHardwareSection(String userId) {
     return _SettingsGroup(
-      title: 'Explorer Hardware & Tools',
+      title: 'Quick Links',
       children: [
         if (widget.onOpenMap != null)
           _SettingsTile(
             icon: Icons.map_outlined,
-            title: 'Tactical Feline Radar',
-            subtitle: 'Open full-screen community cat live tracking map',
+            title: 'Cat Map',
+            subtitle: 'See nearby cats on the live map',
             onTap: widget.onOpenMap!,
             showDivider: true,
           ),
         _SettingsTile(
           icon: Icons.military_tech_outlined,
           title: 'Achievements & Titles',
-          subtitle: '100 tiered bronze, silver & gold milestones',
+          subtitle: 'Earn badges and titles as you spot cats',
           onTap: () {
             Navigator.push(
               context,

@@ -25,6 +25,9 @@ class HomeFeedPage extends StatefulWidget {
   final VoidCallback? onOpenAccount;
   final VoidCallback? onOpenRadar;
   final VoidCallback? onOpenScanner;
+  final GlobalKey? profileAvatarKey;
+  final GlobalKey? catHuntCardKey;
+  final GlobalKey? questsSectionKey;
 
   const HomeFeedPage({
     super.key,
@@ -33,6 +36,9 @@ class HomeFeedPage extends StatefulWidget {
     this.onOpenAccount,
     this.onOpenRadar,
     this.onOpenScanner,
+    this.profileAvatarKey,
+    this.catHuntCardKey,
+    this.questsSectionKey,
   });
 
   @override
@@ -89,18 +95,21 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
           Padding(
             padding: const EdgeInsets.only(right: 14, left: 4),
             child: Center(
-              child: Tooltip(
-                message: 'Explorer Profile & Account',
-                child: FelineAvatar(
-                  photoUrl: widget.user.photoUrl,
-                  seed: widget.user.id.isNotEmpty
-                      ? widget.user.id
-                      : widget.user.email,
-                  radius: 17,
-                  showBorder: true,
-                  borderColor: AppColors.primary,
-                  borderWidth: 1.5,
-                  onTap: widget.onOpenAccount,
+              child: KeyedSubtree(
+                key: widget.profileAvatarKey,
+                child: Tooltip(
+                  message: 'Explorer Profile & Account',
+                  child: FelineAvatar(
+                    photoUrl: widget.user.photoUrl,
+                    seed: widget.user.id.isNotEmpty
+                        ? widget.user.id
+                        : widget.user.email,
+                    radius: 17,
+                    showBorder: true,
+                    borderColor: AppColors.primary,
+                    borderWidth: 1.5,
+                    onTap: widget.onOpenAccount,
+                  ),
                 ),
               ),
             ),
@@ -214,7 +223,7 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        'Track your daily explorer movement and unlock more feline routes.',
+                        'Spot nearby cats, finish quests, and collect breeds.',
                         style: TextStyle(
                           fontSize: 13,
                           color: AppColors.dynamicTextSecondary,
@@ -273,21 +282,25 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
                 const SizedBox(height: 16),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: _CatHuntLoopCard(
-                    userId: widget.user.id.isNotEmpty
-                        ? widget.user.id
-                        : widget.user.email,
-                    onSnapCat:
-                        widget.onOpenScanner ??
-                        () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => CatScannerPage(user: widget.user),
-                            ),
-                          );
-                        },
-                    onOpenRadar: widget.onOpenRadar,
+                  child: KeyedSubtree(
+                    key: widget.catHuntCardKey,
+                    child: _CatHuntLoopCard(
+                      userId: widget.user.id.isNotEmpty
+                          ? widget.user.id
+                          : widget.user.email,
+                      onSnapCat:
+                          widget.onOpenScanner ??
+                          () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    CatScannerPage(user: widget.user),
+                              ),
+                            );
+                          },
+                      onOpenRadar: widget.onOpenRadar,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -308,11 +321,14 @@ class _HomeFeedPageState extends State<HomeFeedPage> {
                         userPhotoUrl: widget.user.photoUrl,
                         bottomPadding: 24,
                       ),
-                      PawQuestsSection(
-                        userId: widget.user.id.isNotEmpty
-                            ? widget.user.id
-                            : widget.user.email,
-                        isAdmin: widget.user.isAdminRole,
+                      KeyedSubtree(
+                        key: widget.questsSectionKey,
+                        child: PawQuestsSection(
+                          userId: widget.user.id.isNotEmpty
+                              ? widget.user.id
+                              : widget.user.email,
+                          isAdmin: widget.user.isAdminRole,
+                        ),
                       ),
                     ],
                   ),
@@ -439,7 +455,7 @@ class _CatHuntLoopCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Active Cat Hunt',
+                          'Your Cat Hunt',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
@@ -447,7 +463,7 @@ class _CatHuntLoopCard extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          '$discovered of $total species unlocked • $totalSightings sightings',
+                          '$discovered of $total breeds found • $totalSightings photos',
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
@@ -467,7 +483,7 @@ class _CatHuntLoopCard extends StatelessWidget {
                       onPressed: onSnapCat,
                       icon: const Icon(Icons.camera_alt_rounded, size: 17),
                       label: const Text(
-                        'Snap or Upload Cat',
+                        'Snap a Cat',
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w800,

@@ -11,8 +11,11 @@ import '../../../../core/services/audio_haptic_service.dart';
 import '../../../../core/services/image_compression_service.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../core/services/location_service_impl.dart';
+import '../../../../core/services/onboarding_tutorial_service.dart';
 import '../../../../core/services/remote_config_service.dart';
 import '../../../../core/theme/calico_theme_controller.dart';
+import '../../../../core/utils/geohash_utils.dart';
+import '../../../../core/widgets/guided_tutorial_overlay.dart';
 import '../../../auth/domain/entities/auth_user.dart';
 import '../../../events/data/repositories/event_repository_impl.dart';
 import '../../../events/domain/repositories/event_repository.dart';
@@ -36,6 +39,7 @@ class CatScannerPage extends StatefulWidget {
   final String currentCity;
   final String currentRegion;
   final bool autoLaunchCamera;
+  final bool enableTutorial;
 
   const CatScannerPage({
     super.key,
@@ -49,6 +53,7 @@ class CatScannerPage extends StatefulWidget {
     this.currentCity = 'Lapu-Lapu City',
     this.currentRegion = 'Central Visayas',
     this.autoLaunchCamera = false,
+    this.enableTutorial = true,
   });
 
   @override
@@ -70,6 +75,8 @@ class _CatScannerPageState extends State<CatScannerPage> {
 
   final TextEditingController _customNoteController = TextEditingController();
   final ImageCompressionService _compressionService = ImageCompressionService();
+  final GlobalKey _captureActionsKey = GlobalKey();
+  final GlobalKey _pointsGuideKey = GlobalKey();
   String? _userChosenBreed;
   String? _userChosenPattern;
   String? _userChosenColor;
@@ -109,7 +116,51 @@ class _CatScannerPageState extends State<CatScannerPage> {
           _pickImage(ImageSource.camera);
         }
       });
+    } else if (widget.enableTutorial) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _maybeShowScannerTutorial();
+      });
     }
+  }
+
+  Future<void> _maybeShowScannerTutorial() async {
+    final userId = widget.user.id.isNotEmpty
+        ? widget.user.id
+        : widget.user.email;
+    final shouldShow = await OnboardingTutorialService.instance.shouldShow(
+      userId,
+      TutorialScreen.scanner,
+    );
+    if (!shouldShow || !mounted) return;
+    await GuidedTutorialOverlay.show(
+      context,
+      screenLabel: 'Scanner',
+      steps: [
+        TutorialStep(
+          targetKey: _captureActionsKey,
+          title: 'Add a Cat Photo',
+          description:
+              'Take a photo with your camera or pick one from your gallery.',
+          icon: Icons.camera_alt_rounded,
+        ),
+        TutorialStep(
+          targetKey: _pointsGuideKey,
+          title: 'How Points Work',
+          description: 'Tap here anytime to see how Paw Points are scored.',
+          icon: Icons.help_outline_rounded,
+        ),
+      ],
+      onComplete: () => OnboardingTutorialService.instance.markSeen(
+        userId,
+        TutorialScreen.scanner,
+      ),
+      onSkip: () => OnboardingTutorialService.instance.markSeen(
+        userId,
+        TutorialScreen.scanner,
+      ),
+      onSkipAll: () =>
+          OnboardingTutorialService.instance.markAllSkipped(userId),
+    );
   }
 
   Future<void> _loadResolvedTerritory() async {
@@ -401,7 +452,11 @@ class _CatScannerPageState extends State<CatScannerPage> {
         stickerUrl: stickerDataUri,
         latitude: _lockedLatitude,
         longitude: _lockedLongitude,
-        geohash: 'w721x',
+        geohash: GeohashUtils.encode(
+          _lockedLatitude,
+          _lockedLongitude,
+          precision: 7,
+        ),
         barangay: barangay,
         city: city,
         region: region,
@@ -469,7 +524,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
       backgroundColor: AppColors.dynamicBackground,
       appBar: AppBar(
         title: Text(
-          'Cat Scanner & Vision',
+          'Cat Scanner',
           style: TextStyle(
             fontWeight: FontWeight.w800,
             color: AppColors.dynamicTextPrimary,
@@ -480,6 +535,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
         elevation: 0,
         actions: [
           IconButton(
+            key: _pointsGuideKey,
             tooltip: 'Points Calculation Guide',
             icon: const Icon(Icons.help_outline_rounded),
             onPressed: () => PawPointsGuideSheet.show(context),
@@ -527,7 +583,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
             ),
             const SizedBox(height: 24),
             Text(
-              'Gemini Vision Analyzing Feline',
+              'Checking Photo...',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
@@ -536,7 +592,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Detecting breed markings, coat pattern, and generating map sticker...',
+              'Finding the cat breed and making your map sticker...',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13,
@@ -568,7 +624,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
                         ),
                         SizedBox(width: 8),
                         Text(
-                          'Verifying Feline Encounter',
+                          'Still Checking...',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
@@ -579,7 +635,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Gemini Vision is inspecting coat markings and generating your custom Iring sticker. Keep this screen open to review and save.',
+                      'Please keep this screen open while we finish checking your photo.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 12,
@@ -626,7 +682,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      'Encounter Ready for Verification',
+                      'Photo Ready',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w800,
@@ -702,7 +758,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
                 child: ElevatedButton.icon(
                   onPressed: () => _runAnalysis(_capturedImageBytes!),
                   icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                  label: const Text('Verify & Identify Cat'),
+                  label: const Text('Check Photo'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
@@ -750,7 +806,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Spot a Neighborhood Cat',
+                  'Spot a Cat',
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
@@ -759,7 +815,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Snap a cat photo or upload one from your gallery to verify its breed, calculate Paw Points, and pin it to the map.',
+                  'Take a photo or pick one from your gallery to check the breed, earn points, and pin it on the map.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13.5,
@@ -768,33 +824,39 @@ class _CatScannerPageState extends State<CatScannerPage> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                ElevatedButton.icon(
-                  onPressed: () => _pickImage(ImageSource.camera),
-                  icon: const Icon(Icons.camera_alt),
-                  label: const Text('Snap Real-Time Cat Encounter'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(50),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                Column(
+                  key: _captureActionsKey,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed: () => _pickImage(ImageSource.camera),
+                      icon: const Icon(Icons.camera_alt),
+                      label: const Text('Take Cat Photo'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size.fromHeight(50),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        elevation: 0,
+                      ),
                     ),
-                    elevation: 0,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: () => _pickImage(ImageSource.gallery),
-                  icon: const Icon(Icons.photo_library_outlined, size: 19),
-                  label: const Text('Upload from Gallery'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.dynamicTextPrimary,
-                    side: BorderSide(color: AppColors.dynamicBorder),
-                    minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () => _pickImage(ImageSource.gallery),
+                      icon: const Icon(Icons.photo_library_outlined, size: 19),
+                      label: const Text('Choose from Gallery'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.dynamicTextPrimary,
+                        side: BorderSide(color: AppColors.dynamicBorder),
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),
@@ -870,7 +932,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      'Paw Points Scoring Matrix',
+                      'How Points Work',
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w800,
@@ -880,16 +942,10 @@ class _CatScannerPageState extends State<CatScannerPage> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                _buildMatrixRow('Base Discovery', '+50 pts'),
-                _buildMatrixRow(
-                  'Pattern Marks (Calico, Tuxedo, Tabby)',
-                  '+10 to +40 pts',
-                ),
-                _buildMatrixRow('Breed Rarity Multiplier', '1.0x to 2.0x'),
-                _buildMatrixRow(
-                  'Community Boop Interaction',
-                  '+5 pts per boop',
-                ),
+                _buildMatrixRow('Cat Verified', '+50 pts'),
+                _buildMatrixRow('Coat Pattern Bonus', '+10 to +40 pts'),
+                _buildMatrixRow('Rarity Bonus', '1.0x to 2.0x'),
+                _buildMatrixRow('Map Boops', '+5 pts per boop'),
               ],
             ),
           ),
@@ -950,7 +1006,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
               ),
               const SizedBox(height: 16),
               Text(
-                isConfigError ? 'AI Vision Needs Setup' : 'No Feline Detected',
+                isConfigError ? 'AI Vision Needs Setup' : 'No Cat Found',
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
@@ -1241,12 +1297,12 @@ class _CatScannerPageState extends State<CatScannerPage> {
                     color: AppColors.dynamicTextPrimary,
                   ),
                   decoration: InputDecoration(
-                    labelText: 'Explorer Note / Nickname',
+                    labelText: 'Cat Note (Optional)',
                     labelStyle: TextStyle(
                       fontSize: 11.5,
                       color: AppColors.dynamicTextSecondary,
                     ),
-                    hintText: 'Record a field note about this cat...',
+                    hintText: 'Add a short note or name...',
                     hintStyle: TextStyle(
                       fontSize: 12,
                       color: AppColors.dynamicTextSecondary.withAlpha(120),
@@ -1356,7 +1412,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Territory: $_resolvedBarangay, $_resolvedCity',
+                    'Area: $_resolvedBarangay, $_resolvedCity',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
@@ -1391,7 +1447,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
                     ),
                   )
                 : const Text(
-                    'Register to Iring-Dex & Pin on Map',
+                    'Save & Pin on Map',
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                   ),
           ),

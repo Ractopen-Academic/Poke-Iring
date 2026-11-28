@@ -249,17 +249,19 @@ void main() {
       );
 
       await tester.pumpWidget(
-        const MaterialApp(home: CatScannerPage(user: mockUser)),
+        const MaterialApp(
+          home: CatScannerPage(user: mockUser, enableTutorial: false),
+        ),
       );
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Cat Scanner & Vision'), findsOneWidget);
-      expect(find.text('Spot a Neighborhood Cat'), findsOneWidget);
-      expect(find.text('Snap Real-Time Cat Encounter'), findsOneWidget);
-      expect(find.text('Upload from Gallery'), findsOneWidget);
-      expect(find.text('Paw Points Scoring Matrix'), findsOneWidget);
-      expect(find.text('Base Discovery'), findsOneWidget);
+      expect(find.text('Cat Scanner'), findsOneWidget);
+      expect(find.text('Spot a Cat'), findsOneWidget);
+      expect(find.text('Take Cat Photo'), findsOneWidget);
+      expect(find.text('Choose from Gallery'), findsOneWidget);
+      expect(find.text('How Points Work'), findsOneWidget);
+      expect(find.text('Cat Verified'), findsOneWidget);
       expect(find.text('+50 pts'), findsOneWidget);
     });
 
@@ -273,7 +275,9 @@ void main() {
       );
 
       await tester.pumpWidget(
-        const MaterialApp(home: CatScannerPage(user: mockUser)),
+        const MaterialApp(
+          home: CatScannerPage(user: mockUser, enableTutorial: false),
+        ),
       );
 
       await tester.pumpAndSettle();

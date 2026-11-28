@@ -37,11 +37,17 @@ class LeaderboardPage extends StatefulWidget {
     this.isAdmin = false,
     this.territoryService,
     this.promptTerritorySetup = true,
+    this.territoryHeaderKey,
+    this.categoryTabsKey,
+    this.scopePillsKey,
   });
 
   final bool isAdmin;
   final TerritoryService? territoryService;
   final bool promptTerritorySetup;
+  final GlobalKey? territoryHeaderKey;
+  final GlobalKey? categoryTabsKey;
+  final GlobalKey? scopePillsKey;
 
   @override
   State<LeaderboardPage> createState() => _LeaderboardPageState();
@@ -267,6 +273,7 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
           // Compact Territory Chip
           Expanded(
             child: GestureDetector(
+              key: widget.territoryHeaderKey,
               onTap: _openTerritoryPicker,
               child: Container(
                 padding: const EdgeInsets.symmetric(
@@ -316,7 +323,12 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
   }
 
   Widget _buildCategoryTabs() {
+    const visibleCategories = [
+      LeaderboardCategory.overall,
+      LeaderboardCategory.snaps,
+    ];
     return Container(
+      key: widget.categoryTabsKey,
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       decoration: BoxDecoration(
         color: AppColors.dynamicChromeTrack,
@@ -325,7 +337,7 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
       ),
       padding: const EdgeInsets.all(3),
       child: Row(
-        children: LeaderboardCategory.values.map((cat) {
+        children: visibleCategories.map((cat) {
           final isSelected = _category == cat;
           return Expanded(
             child: GestureDetector(
@@ -367,6 +379,7 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
 
   Widget _buildScopeFilterPills() {
     return SingleChildScrollView(
+      key: widget.scopePillsKey,
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Row(
@@ -504,7 +517,7 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Territory Unclaimed',
+              'No Rankings Yet',
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
@@ -513,7 +526,7 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
             ),
             const SizedBox(height: 6),
             Text(
-              'No explorers active in ${_scope.label} yet. Be the first to scan a local cat and claim the #1 spot in this ${_scope.poolCapacity}-player pool.',
+              'No players in ${_scope.label} yet. Snap a cat to take the #1 spot!',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13,

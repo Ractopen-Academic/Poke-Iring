@@ -169,7 +169,7 @@ class _TerritorySetupDialogState extends State<TerritorySetupDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Official Territory Setup',
+                          'Pick Your Home Area',
                           style: TextStyle(
                             fontSize: 16.5,
                             fontWeight: FontWeight.w800,
@@ -178,10 +178,10 @@ class _TerritorySetupDialogState extends State<TerritorySetupDialog> {
                         ),
                         SizedBox(height: 2),
                         Text(
-                          'Tied to account for rankings',
+                          'Used for your local rankings',
                           style: TextStyle(
                             fontSize: 11.5,
-                            color: Colors.white70,
+                            color: AppColors.dynamicTextSecondary,
                           ),
                         ),
                       ],
@@ -198,7 +198,7 @@ class _TerritorySetupDialogState extends State<TerritorySetupDialog> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'To maintain fair competitive divisions across seasonal leaderboards, your home territory is tied directly to your account and can only be changed once every year (365 days).',
+                    'Choose your Barangay and City to join local leaderboards. You can change your home area once a year.',
                     style: TextStyle(
                       fontSize: 13,
                       color: AppColors.dynamicTextSecondary,
@@ -293,7 +293,7 @@ class _TerritorySetupDialogState extends State<TerritorySetupDialog> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Annual Cooldown: Once confirmed, you cannot switch your territory division until 365 days have passed.',
+                            'Note: Once confirmed, your home area is locked for 365 days.',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,

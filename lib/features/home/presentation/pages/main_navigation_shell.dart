@@ -8,7 +8,9 @@ import '../../../../core/network/network_info.dart';
 import '../../../../core/network/network_info_impl.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../core/services/location_service_impl.dart';
+import '../../../../core/services/onboarding_tutorial_service.dart';
 import '../../../../core/widgets/feline_status_banner.dart';
+import '../../../../core/widgets/guided_tutorial_overlay.dart';
 import '../../../auth/domain/entities/auth_user.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
 import '../../../dex/presentation/pages/iring_dex_page.dart';
@@ -82,9 +84,24 @@ class _MainNavigationShellState extends State<MainNavigationShell>
   late bool _isLocationServiceEnabled;
   bool _dismissedOfflineBanner = false;
   bool _dismissedGpsBanner = false;
+  bool _isTutorialShowing = false;
 
-  void _openAccountPage() {
-    Navigator.push(
+  final GlobalKey _centerSnapKey = GlobalKey();
+  final GlobalKey _homeAvatarKey = GlobalKey();
+  final GlobalKey _homeHuntKey = GlobalKey();
+  final GlobalKey _homeQuestsKey = GlobalKey();
+  final GlobalKey _radarLocationKey = GlobalKey();
+  final GlobalKey _radarCompassKey = GlobalKey();
+  final GlobalKey _radarRecenterKey = GlobalKey();
+  final GlobalKey _dexTabsKey = GlobalKey();
+  final GlobalKey _dexSearchKey = GlobalKey();
+  final GlobalKey _ranksTerritoryKey = GlobalKey();
+  final GlobalKey _ranksCategoryKey = GlobalKey();
+  final GlobalKey _ranksScopeKey = GlobalKey();
+
+  Future<void> _openAccountPage() async {
+    var triggeredFreshFromSettings = false;
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => DashboardPage(
@@ -94,9 +111,22 @@ class _MainNavigationShellState extends State<MainNavigationShell>
             Navigator.pop(context);
             _selectTab(1);
           },
+          onTestFirstExperience: () {
+            triggeredFreshFromSettings = true;
+            Navigator.pop(context);
+            _selectTab(0);
+          },
         ),
       ),
     );
+    if (mounted) {
+      await Future<void>.delayed(const Duration(milliseconds: 240));
+      if (mounted) {
+        _maybeShowTutorialForTab(
+          triggeredFreshFromSettings ? 0 : _currentIndex,
+        );
+      }
+    }
   }
 
   List<Widget> _buildPages() {
@@ -108,6 +138,9 @@ class _MainNavigationShellState extends State<MainNavigationShell>
         onOpenAccount: _openAccountPage,
         onOpenRadar: () => _selectTab(1),
         onOpenScanner: _openQuickSnapCamera,
+        profileAvatarKey: _homeAvatarKey,
+        catHuntCardKey: _homeHuntKey,
+        questsSectionKey: _homeQuestsKey,
       ),
       LiveMapPage(
         key: const PageStorageKey<String>('map_tab'),
@@ -117,10 +150,15 @@ class _MainNavigationShellState extends State<MainNavigationShell>
             ? widget.user.id
             : widget.user.email,
         onClose: () => _selectTab(0),
+        locationBadgeKey: _radarLocationKey,
+        compassKey: _radarCompassKey,
+        recenterButtonKey: _radarRecenterKey,
       ),
       IringDexPage(
         key: const PageStorageKey<String>('dex_tab'),
         user: widget.user,
+        viewTabsKey: _dexTabsKey,
+        searchButtonKey: _dexSearchKey,
       ),
       LeaderboardPage(
         key: const PageStorageKey<String>('leaderboard_tab'),
@@ -133,6 +171,9 @@ class _MainNavigationShellState extends State<MainNavigationShell>
         bottomPadding: 108.0,
         isAdmin: widget.user.isAdminRole,
         promptTerritorySetup: false,
+        territoryHeaderKey: _ranksTerritoryKey,
+        categoryTabsKey: _ranksCategoryKey,
+        scopePillsKey: _ranksScopeKey,
       ),
     ];
   }
@@ -150,6 +191,9 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     }
     _currentIndex = _activeTabIndex;
     CalicoThemeController.instance.addListener(_handleCoatModeChanged);
+    OnboardingTutorialService.instance.resetVersion.addListener(
+      _handleTutorialReset,
+    );
     _tabEnterController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 240),
@@ -218,11 +262,183 @@ class _MainNavigationShellState extends State<MainNavigationShell>
           : widget.user.email.split('@').first,
       userPhotoUrl: widget.user.photoUrl,
     );
+    if (!mounted) return;
+
+    await Future<void>.delayed(const Duration(milliseconds: 180));
+    if (!mounted) return;
+
+    await _maybeShowTutorialForTab(_currentIndex);
+  }
+
+  void _handleTutorialReset() {
+    if (!mounted) return;
+    Future<void>.delayed(const Duration(milliseconds: 240), () {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        _maybeShowTutorialForTab(_currentIndex);
+      }
+    });
+  }
+
+  Future<void> _maybeShowTutorialForTab(int tabIndex) async {
+    if (!mounted ||
+        _isTutorialShowing ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final userId = widget.user.id.isNotEmpty
+        ? widget.user.id
+        : widget.user.email;
+
+    late final TutorialScreen screen;
+    late final String label;
+    late final List<TutorialStep> steps;
+
+    switch (tabIndex) {
+      case 0:
+        screen = TutorialScreen.home;
+        label = 'Home';
+        steps = [
+          TutorialStep(
+            targetKey: _centerSnapKey,
+            title: 'Take a Cat Photo',
+            description:
+                'Tap this orange button anytime to snap or upload a cat photo.',
+            icon: Icons.camera_alt_rounded,
+          ),
+          TutorialStep(
+            targetKey: _homeHuntKey,
+            title: 'Your Cat Hunt',
+            description: 'See how many cats you have found, or jump to the camera and map.',
+            icon: Icons.pets_rounded,
+          ),
+          TutorialStep(
+            targetKey: _homeQuestsKey,
+            title: 'Daily Quests',
+            description: 'Spot cats and boop pins to finish quests and claim bonus points.',
+            icon: Icons.task_alt_rounded,
+          ),
+          TutorialStep(
+            targetKey: _homeAvatarKey,
+            title: 'Profile & Settings',
+            description: 'Tap your photo to see Achievements, change themes, or replay this guide.',
+            icon: Icons.person_outline_rounded,
+          ),
+        ];
+        break;
+      case 1:
+        screen = TutorialScreen.radar;
+        label = 'Radar';
+        steps = [
+          TutorialStep(
+            targetKey: _radarLocationKey,
+            title: 'Live Cat Map',
+            description: 'Cats spotted nearby show up here. Tap any cat pin to view or boop it.',
+            icon: Icons.radar_rounded,
+          ),
+          TutorialStep(
+            targetKey: _radarCompassKey,
+            title: 'Compass',
+            description: 'Tap the paw compass to point the map back to North.',
+            icon: Icons.explore_outlined,
+          ),
+          TutorialStep(
+            targetKey: _radarRecenterKey,
+            title: 'Find My Location',
+            description:
+                'Tap this cat button to center the map on where you are.',
+            icon: Icons.my_location_rounded,
+          ),
+          TutorialStep(
+            targetKey: _centerSnapKey,
+            title: 'Pin a Cat',
+            description: 'See a real cat nearby? Tap here to take a photo and pin it on the map.',
+            icon: Icons.add_a_photo_rounded,
+          ),
+        ];
+        break;
+      case 2:
+        screen = TutorialScreen.dex;
+        label = 'Iring-Dex';
+        steps = [
+          TutorialStep(
+            targetKey: _dexTabsKey,
+            title: 'Switch Views',
+            description: 'Switch between all cat breeds, your photo album, and your sighting map.',
+            icon: Icons.auto_awesome_mosaic_rounded,
+          ),
+          TutorialStep(
+            targetKey: _dexSearchKey,
+            title: 'Search Cats',
+            description: 'Tap here to search by breed or coat color.',
+            icon: Icons.search_rounded,
+          ),
+        ];
+        break;
+      case 3:
+        screen = TutorialScreen.ranks;
+        label = 'Ranks';
+        steps = [
+          TutorialStep(
+            targetKey: _ranksTerritoryKey,
+            title: 'Your Home Area',
+            description: 'Your rankings match your Barangay and City. Tap here to view your area.',
+            icon: Icons.location_on_rounded,
+          ),
+          TutorialStep(
+            targetKey: _ranksCategoryKey,
+            title: 'Switch Rankings',
+            description:
+                'Compare players by total Paw Points or most cats snapped.',
+            icon: Icons.leaderboard_rounded,
+          ),
+          TutorialStep(
+            targetKey: _ranksScopeKey,
+            title: 'Change Area Size',
+            description: 'Tap these chips to view Barangay, City, Region, Country, or Global ranks.',
+            icon: Icons.public_rounded,
+          ),
+        ];
+        break;
+      default:
+        return;
+    }
+
+    final shouldShow = await OnboardingTutorialService.instance.shouldShow(
+      userId,
+      screen,
+    );
+    if (!shouldShow ||
+        !mounted ||
+        _currentIndex != tabIndex ||
+        _isTutorialShowing ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+
+    _isTutorialShowing = true;
+    try {
+      await GuidedTutorialOverlay.show(
+        context,
+        screenLabel: label,
+        steps: steps,
+        onComplete: () =>
+            OnboardingTutorialService.instance.markSeen(userId, screen),
+        onSkip: () =>
+            OnboardingTutorialService.instance.markSeen(userId, screen),
+        onSkipAll: () =>
+            OnboardingTutorialService.instance.markAllSkipped(userId),
+      );
+    } finally {
+      _isTutorialShowing = false;
+    }
   }
 
   @override
   void dispose() {
     CalicoThemeController.instance.removeListener(_handleCoatModeChanged);
+    OnboardingTutorialService.instance.resetVersion.removeListener(
+      _handleTutorialReset,
+    );
     _tabEnterController.dispose();
     _networkSubscription?.cancel();
     _locationSubscription?.cancel();
@@ -241,6 +457,11 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     });
     if (changed) {
       _tabEnterController.forward(from: 0.0);
+      Future<void>.delayed(const Duration(milliseconds: 320), () {
+        if (mounted && _currentIndex == index) {
+          _maybeShowTutorialForTab(index);
+        }
+      });
     }
   }
 
@@ -336,9 +557,12 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                 ),
             ],
           ),
-          floatingActionButton: IringCenterButton(
-            onTap: _handleIringCenterTap,
-            isMapOpen: isRadarTab,
+          floatingActionButton: KeyedSubtree(
+            key: _centerSnapKey,
+            child: IringCenterButton(
+              onTap: _handleIringCenterTap,
+              isMapOpen: isRadarTab,
+            ),
           ),
           floatingActionButtonLocation:
               FloatingActionButtonLocation.centerDocked,

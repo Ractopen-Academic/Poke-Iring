@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -101,7 +102,9 @@ class AchievementsRepositoryImpl implements AchievementsRepository {
       final catalog = await _dataSource.getCatalog();
 
       String? equippedTitleId;
-      if (_isFirebaseAvailable) {
+      Map<String, double> cloudProgress = const {};
+      Set<String> cloudClaimed = const {};
+      if (_isFirebaseAvailable && userId.isNotEmpty) {
         try {
           final db = _firestore ?? FirebaseFirestore.instance;
           final userDoc = await db
@@ -110,12 +113,24 @@ class AchievementsRepositoryImpl implements AchievementsRepository {
               .get()
               .timeout(const Duration(milliseconds: 1500));
           if (userDoc.exists) {
-            final cloudTitle = userDoc.data()?['equippedTitleId'] as String?;
+            final data = userDoc.data() ?? {};
+            final cloudTitle = data['equippedTitleId'] as String?;
             if (cloudTitle != null && cloudTitle.isNotEmpty) {
               equippedTitleId = cloudTitle;
               unawaited(
                 prefs.setString('user_equipped_title_$userId', cloudTitle),
               );
+            }
+            final rawProg =
+                data['achievementProgress'] as Map<String, dynamic>?;
+            if (rawProg != null) {
+              cloudProgress = rawProg.map(
+                (k, v) => MapEntry(k, (v as num?)?.toDouble() ?? 0.0),
+              );
+            }
+            final rawClaimed = data['claimedMilestones'] as List<dynamic>?;
+            if (rawClaimed != null) {
+              cloudClaimed = rawClaimed.map((e) => e.toString()).toSet();
             }
           }
         } catch (_) {}
@@ -140,12 +155,23 @@ class AchievementsRepositoryImpl implements AchievementsRepository {
 
       for (final track in catalog) {
         final progressKey = 'achievement_progress_${userId}_${track.id}';
-        final savedProgress = prefs.getDouble(progressKey) ?? 0.0;
+        final localProgress = prefs.getDouble(progressKey) ?? 0.0;
+        final remoteProgress = cloudProgress[track.id] ?? 0.0;
+        final savedProgress = math.max(localProgress, remoteProgress);
+        if (remoteProgress > localProgress) {
+          unawaited(prefs.setDouble(progressKey, savedProgress));
+        }
 
         final updatedMilestones = track.milestones.map((milestone) {
           final claimedKey =
               'achievement_claimed_${userId}_${track.id}_${milestone.tier.name}';
-          final isClaimed = prefs.getBool(claimedKey) ?? false;
+          final cloudToken = '${track.id}_${milestone.tier.name}';
+          final isClaimed =
+              (prefs.getBool(claimedKey) ?? false) ||
+              cloudClaimed.contains(cloudToken);
+          if (isClaimed && !(prefs.getBool(claimedKey) ?? false)) {
+            unawaited(prefs.setBool(claimedKey, true));
+          }
           final isUnlocked = milestone.isUnlocked(savedProgress);
 
           if (milestone.rewardTitle != null) {
@@ -214,7 +240,21 @@ class AchievementsRepositoryImpl implements AchievementsRepository {
       );
       final progressKey = 'achievement_progress_${userId}_$metricKey';
       final current = prefs.getDouble(progressKey) ?? 0.0;
-      await prefs.setDouble(progressKey, current + incrementBy);
+      final nextValue = current + incrementBy;
+      await prefs.setDouble(progressKey, nextValue);
+
+      if (_isFirebaseAvailable && userId.isNotEmpty) {
+        try {
+          final db = _firestore ?? FirebaseFirestore.instance;
+          await db.collection('users').doc(userId).set({
+            'achievementProgress': {metricKey: nextValue},
+            'lastActive': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        } catch (e) {
+          debugPrint('Firebase recordProgressMetric sync error: $e');
+        }
+      }
+
       await _emitState(userId);
     } catch (_) {}
   }
@@ -233,6 +273,19 @@ class AchievementsRepositoryImpl implements AchievementsRepository {
       final current = prefs.getDouble(progressKey) ?? 0.0;
       if (value > current) {
         await prefs.setDouble(progressKey, value);
+
+        if (_isFirebaseAvailable && userId.isNotEmpty) {
+          try {
+            final db = _firestore ?? FirebaseFirestore.instance;
+            await db.collection('users').doc(userId).set({
+              'achievementProgress': {metricKey: value},
+              'lastActive': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+          } catch (e) {
+            debugPrint('Firebase setProgressMetric sync error: $e');
+          }
+        }
+
         await _emitState(userId);
       }
     } catch (_) {}
