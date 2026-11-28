@@ -223,5 +223,87 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(skippedAll, isTrue);
     });
+
+    testWidgets(
+      'aligns spotlight accurately inside an offset phone shell and advances on tap',
+      (tester) async {
+        tester.view.physicalSize = const Size(1440, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final targetKey = GlobalKey();
+        var completed = false;
+
+        await tester.pumpWidget(
+          Center(
+            child: SizedBox(
+              width: 420,
+              height: 840,
+              child: MaterialApp(
+                home: Scaffold(
+                  body: Align(
+                    alignment: Alignment.topLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 24, top: 40),
+                      child: ElevatedButton(
+                        key: targetKey,
+                        onPressed: () {},
+                        child: const Text('Offset Target'),
+                      ),
+                    ),
+                  ),
+                  floatingActionButton: Builder(
+                    builder: (context) => FloatingActionButton(
+                      onPressed: () {
+                        GuidedTutorialOverlay.show(
+                          context,
+                          screenLabel: 'Home',
+                          steps: [
+                            TutorialStep(
+                              targetKey: targetKey,
+                              title: 'Spot Target',
+                              description: 'Spotlight should align locally.',
+                              icon: Icons.pets_rounded,
+                            ),
+                          ],
+                          onComplete: () => completed = true,
+                          onSkip: () {},
+                        );
+                      },
+                      child: const Icon(Icons.play_arrow),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byType(FloatingActionButton));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        final spotlight = GuidedTutorialOverlay.lastSpotlightRect;
+        expect(spotlight, isNotNull);
+        final shellTopLeft = tester.getTopLeft(find.byType(MaterialApp));
+        final expectedLocal = tester
+            .getRect(find.byKey(targetKey))
+            .shift(-shellTopLeft);
+        expect(spotlight!.left, closeTo(expectedLocal.left - 8.0, 2.0));
+        expect(spotlight.right, closeTo(expectedLocal.right + 8.0, 2.0));
+        expect(spotlight.top, closeTo(expectedLocal.top - 8.0, 2.0));
+
+        // Tapping the spotlight hole inside the offset shell advances and completes
+        final targetGlobalCenter = tester.getCenter(find.byKey(targetKey));
+        await tester.tapAt(targetGlobalCenter);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
+        expect(completed, isTrue);
+      },
+    );
   });
 }

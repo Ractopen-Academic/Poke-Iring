@@ -23,6 +23,9 @@ class TutorialStep {
 class GuidedTutorialOverlay {
   GuidedTutorialOverlay._();
 
+  @visibleForTesting
+  static Rect? lastSpotlightRect;
+
   static Future<void> show(
     BuildContext context, {
     required String screenLabel,
@@ -32,6 +35,7 @@ class GuidedTutorialOverlay {
     VoidCallback? onSkipAll,
   }) async {
     if (steps.isEmpty || !context.mounted) return;
+    lastSpotlightRect = null;
 
     await showGeneralDialog<void>(
       context: context,
@@ -82,6 +86,7 @@ class _GuidedTutorialDialogState extends State<_GuidedTutorialDialog>
     with SingleTickerProviderStateMixin {
   int _index = 0;
   late final AnimationController _pulseController;
+  final GlobalKey _dialogRootKey = GlobalKey();
 
   @override
   void initState() {
@@ -95,8 +100,33 @@ class _GuidedTutorialDialogState extends State<_GuidedTutorialDialog>
 
   @override
   void dispose() {
+    GuidedTutorialOverlay.lastSpotlightRect = null;
     _pulseController.dispose();
     super.dispose();
+  }
+
+  RenderBox? _resolveOverlayBox() {
+    final dialogObj = _dialogRootKey.currentContext?.findRenderObject();
+    if (dialogObj is RenderBox && dialogObj.hasSize && dialogObj.attached) {
+      return dialogObj;
+    }
+    try {
+      final overlayObj = Overlay.of(
+        context,
+        rootOverlay: true,
+      ).context.findRenderObject();
+      if (overlayObj is RenderBox &&
+          overlayObj.hasSize &&
+          overlayObj.attached) {
+        return overlayObj;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Offset _globalToOverlay(Offset globalOffset, RenderBox? overlayBox) {
+    if (overlayBox == null || !overlayBox.attached) return globalOffset;
+    return overlayBox.globalToLocal(globalOffset);
   }
 
   Future<void> _ensureTargetVisible() async {
@@ -105,25 +135,34 @@ class _GuidedTutorialDialogState extends State<_GuidedTutorialDialog>
     if (targetContext == null || !targetContext.mounted) return;
     try {
       final renderObj = targetContext.findRenderObject();
-      if (renderObj is! RenderBox || !renderObj.hasSize) return;
-      final offset = renderObj.localToGlobal(Offset.zero);
-      final screenHeight = MediaQuery.of(context).size.height;
+      if (renderObj is! RenderBox ||
+          !renderObj.hasSize ||
+          !renderObj.attached) {
+        return;
+      }
+      final overlayBox = _resolveOverlayBox();
+      final localTopLeft = _globalToOverlay(
+        renderObj.localToGlobal(Offset.zero),
+        overlayBox,
+      );
+      final boundsHeight =
+          overlayBox?.size.height ?? MediaQuery.of(context).size.height;
       final isOutside =
-          offset.dy < 64 ||
-          offset.dy + renderObj.size.height > screenHeight - 90;
+          localTopLeft.dy < 64 ||
+          localTopLeft.dy + renderObj.size.height > boundsHeight - 90;
       if (isOutside) {
         await Scrollable.ensureVisible(
           targetContext,
           duration: const Duration(milliseconds: 220),
-          alignment: 0.25,
+          alignment: 0.22,
           curve: Curves.easeOutCubic,
         );
-        if (mounted) setState(() {});
       }
     } catch (_) {}
+    if (mounted) setState(() {});
   }
 
-  Rect? _resolveSpotlightRect(Size screenSize) {
+  Rect? _resolveSpotlightRect(Size fallbackSize, RenderBox? overlayBox) {
     final targetContext = widget.steps[_index].targetKey?.currentContext;
     if (targetContext == null || !targetContext.mounted) return null;
 
@@ -134,24 +173,37 @@ class _GuidedTutorialDialogState extends State<_GuidedTutorialDialog>
           !renderObj.attached) {
         return null;
       }
-      final topLeft = renderObj.localToGlobal(Offset.zero);
-      if (!topLeft.dx.isFinite || !topLeft.dy.isFinite) return null;
+      final globalTopLeft = renderObj.localToGlobal(Offset.zero);
+      if (!globalTopLeft.dx.isFinite || !globalTopLeft.dy.isFinite) {
+        return null;
+      }
 
-      final rawRect = topLeft & renderObj.size;
+      final bounds = overlayBox?.size ?? fallbackSize;
+      final localTopLeft = _globalToOverlay(globalTopLeft, overlayBox);
+      final targetHeight = math.min(
+        renderObj.size.height,
+        bounds.height * 0.34,
+      );
+      final rawRect = Rect.fromLTWH(
+        localTopLeft.dx,
+        localTopLeft.dy,
+        renderObj.size.width,
+        targetHeight,
+      );
       if (rawRect.isEmpty) return null;
 
       final padded = widget.steps[_index].highlightPadding.inflateRect(rawRect);
       final clampedLeft = padded.left
-          .clamp(4.0, math.max(4.0, screenSize.width - 20.0))
+          .clamp(4.0, math.max(4.0, bounds.width - 20.0))
           .toDouble();
       final clampedTop = padded.top
-          .clamp(4.0, math.max(4.0, screenSize.height - 20.0))
+          .clamp(4.0, math.max(4.0, bounds.height - 20.0))
           .toDouble();
       final clampedRight = padded.right
-          .clamp(clampedLeft + 16.0, screenSize.width - 4.0)
+          .clamp(clampedLeft + 16.0, bounds.width - 4.0)
           .toDouble();
       final clampedBottom = padded.bottom
-          .clamp(clampedTop + 16.0, screenSize.height - 4.0)
+          .clamp(clampedTop + 16.0, bounds.height - 4.0)
           .toDouble();
       return Rect.fromLTRB(
         clampedLeft,
@@ -198,102 +250,155 @@ class _GuidedTutorialDialogState extends State<_GuidedTutorialDialog>
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final screenSize = media.size;
-    final safeTop = media.padding.top + 12.0;
-    final safeBottom = screenSize.height - media.padding.bottom - 12.0;
-    final spotlight = _resolveSpotlightRect(screenSize);
-    final step = widget.steps[_index];
-    final isLast = _index == widget.steps.length - 1;
+    final overlayBox = _resolveOverlayBox();
 
-    final card = _buildInstructionCard(step: step, isLast: isLast);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bounds = Size(
+          constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : (overlayBox?.size.width ?? media.size.width),
+          constraints.maxHeight.isFinite
+              ? constraints.maxHeight
+              : (overlayBox?.size.height ?? media.size.height),
+        );
+        final safeTop = media.padding.top + 12.0;
+        final safeBottom = bounds.height - media.padding.bottom - 12.0;
+        final spotlight = _resolveSpotlightRect(bounds, overlayBox);
+        GuidedTutorialOverlay.lastSpotlightRect = spotlight;
+        final step = widget.steps[_index];
+        final isLast = _index == widget.steps.length - 1;
 
-    Widget positionedCard;
-    if (spotlight == null) {
-      positionedCard = Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: card,
-          ),
-        ),
-      );
-    } else {
-      final spaceBelow = safeBottom - spotlight.bottom;
-      final spaceAbove = spotlight.top - safeTop;
-      final placeBelow = spaceBelow >= 210 || spaceBelow >= spaceAbove;
+        final cardWidth = math.min(400.0, math.max(220.0, bounds.width - 32.0));
+        final cardLeft = (bounds.width - cardWidth) / 2;
 
-      if (placeBelow) {
-        final topPos = math.min(
-          spotlight.bottom + 14.0,
-          math.max(safeTop, safeBottom - 230.0),
-        );
-        positionedCard = Positioned(
-          top: topPos,
-          left: 16,
-          right: 16,
-          bottom: 12,
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: card,
-            ),
-          ),
-        );
-      } else {
-        final bottomOffset = math.min(
-          screenSize.height - spotlight.top + 14.0,
-          math.max(
-            media.padding.bottom + 12.0,
-            screenSize.height - safeTop - 230.0,
-          ),
-        );
-        positionedCard = Positioned(
-          top: safeTop,
-          left: 16,
-          right: 16,
-          bottom: bottomOffset,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: card,
-            ),
-          ),
-        );
-      }
-    }
-
-    return Material(
-      type: MaterialType.transparency,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown: (details) {
-                if (spotlight != null &&
-                    spotlight.contains(details.globalPosition)) {
-                  _advance();
-                }
-              },
-              child: AnimatedBuilder(
-                animation: _pulseController,
-                builder: (context, _) {
-                  return CustomPaint(
-                    painter: _SpotlightPainter(
-                      spotlight: spotlight,
-                      pulse: _pulseController.value,
-                    ),
-                  );
-                },
+        Widget positionedCard;
+        if (spotlight == null) {
+          positionedCard = Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: cardWidth),
+                child: _buildInstructionCard(step: step, isLast: isLast),
               ),
             ),
+          );
+        } else {
+          final spaceBelow = safeBottom - spotlight.bottom;
+          final spaceAbove = spotlight.top - safeTop;
+          final placeBelow = spaceBelow >= 210 || spaceBelow >= spaceAbove;
+          final pointerTipGlobalX = spotlight.center.dx
+              .clamp(cardLeft + 26.0, cardLeft + cardWidth - 26.0)
+              .toDouble();
+          final pointerLeftInCard = (pointerTipGlobalX - cardLeft - 11.0)
+              .clamp(16.0, math.max(16.0, cardWidth - 38.0))
+              .toDouble();
+
+          final cardWithPointer = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (placeBelow)
+                Transform.translate(
+                  offset: Offset(pointerLeftInCard, 1.5),
+                  child: const SizedBox(
+                    width: 22,
+                    height: 11,
+                    child: CustomPaint(
+                      painter: _CardPointerPainter(pointsUp: true),
+                    ),
+                  ),
+                ),
+              _buildInstructionCard(step: step, isLast: isLast),
+              if (!placeBelow)
+                Transform.translate(
+                  offset: Offset(pointerLeftInCard, -1.5),
+                  child: const SizedBox(
+                    width: 22,
+                    height: 11,
+                    child: CustomPaint(
+                      painter: _CardPointerPainter(pointsUp: false),
+                    ),
+                  ),
+                ),
+            ],
+          );
+
+          if (placeBelow) {
+            final topPos = math.min(
+              spotlight.bottom + 6.0,
+              math.max(safeTop, safeBottom - 240.0),
+            );
+            positionedCard = Positioned(
+              top: topPos,
+              left: 16,
+              right: 16,
+              bottom: 12,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: cardWidth),
+                  child: cardWithPointer,
+                ),
+              ),
+            );
+          } else {
+            final bottomOffset = math.min(
+              bounds.height - spotlight.top + 6.0,
+              math.max(
+                media.padding.bottom + 12.0,
+                bounds.height - safeTop - 240.0,
+              ),
+            );
+            positionedCard = Positioned(
+              top: safeTop,
+              left: 16,
+              right: 16,
+              bottom: bottomOffset,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: cardWidth),
+                  child: cardWithPointer,
+                ),
+              ),
+            );
+          }
+        }
+
+        return Material(
+          type: MaterialType.transparency,
+          child: Stack(
+            key: _dialogRootKey,
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (details) {
+                    if (spotlight != null &&
+                        spotlight.contains(details.localPosition)) {
+                      _advance();
+                    }
+                  },
+                  child: AnimatedBuilder(
+                    animation: _pulseController,
+                    builder: (context, _) {
+                      return CustomPaint(
+                        key: const ValueKey('tutorial_spotlight_painter'),
+                        painter: _SpotlightPainter(
+                          spotlight: spotlight,
+                          pulse: _pulseController.value,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              positionedCard,
+            ],
           ),
-          positionedCard,
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -499,6 +604,58 @@ class _GuidedTutorialDialogState extends State<_GuidedTutorialDialog>
         ),
       ),
     );
+  }
+}
+
+class _CardPointerPainter extends CustomPainter {
+  final bool pointsUp;
+
+  const _CardPointerPainter({required this.pointsUp});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fillPaint = Paint()
+      ..color = AppColors.dynamicSurface
+      ..style = PaintingStyle.fill;
+
+    final borderPaint = Paint()
+      ..color = AppColors.primary.withAlpha(150)
+      ..strokeWidth = 1.4
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round;
+
+    final fillPath = Path();
+    final borderPath = Path();
+
+    if (pointsUp) {
+      fillPath
+        ..moveTo(0, size.height)
+        ..lineTo(size.width / 2, 0)
+        ..lineTo(size.width, size.height)
+        ..close();
+      borderPath
+        ..moveTo(0, size.height)
+        ..lineTo(size.width / 2, 0)
+        ..lineTo(size.width, size.height);
+    } else {
+      fillPath
+        ..moveTo(0, 0)
+        ..lineTo(size.width / 2, size.height)
+        ..lineTo(size.width, 0)
+        ..close();
+      borderPath
+        ..moveTo(0, 0)
+        ..lineTo(size.width / 2, size.height)
+        ..lineTo(size.width, 0);
+    }
+
+    canvas.drawPath(fillPath, fillPaint);
+    canvas.drawPath(borderPath, borderPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CardPointerPainter oldDelegate) {
+    return oldDelegate.pointsUp != pointsUp;
   }
 }
 
