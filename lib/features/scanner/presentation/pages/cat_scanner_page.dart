@@ -541,7 +541,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
             onPressed: () => PawPointsGuideSheet.show(context),
           ),
           IconButton(
-            tooltip: 'AI Vision Engine Settings',
+            tooltip: 'Gemini API Key',
             icon: const Icon(Icons.tune_rounded),
             onPressed: () => AiVisionSettingsSheet.show(context),
           ),
@@ -1006,7 +1006,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
               ),
               const SizedBox(height: 16),
               Text(
-                isConfigError ? 'AI Vision Needs Setup' : 'No Cat Found',
+                isConfigError ? 'Photo Check Unavailable' : 'No Cat Found',
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
@@ -1043,7 +1043,7 @@ class _CatScannerPageState extends State<CatScannerPage> {
                     OutlinedButton.icon(
                       onPressed: () => AiVisionSettingsSheet.show(context),
                       icon: const Icon(Icons.tune_rounded, size: 17),
-                      label: const Text('AI Vision Settings'),
+                      label: const Text('Gemini API Key'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.dynamicTextPrimary,
                         side: BorderSide(color: AppColors.dynamicBorder),

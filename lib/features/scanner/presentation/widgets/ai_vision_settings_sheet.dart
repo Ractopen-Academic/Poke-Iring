@@ -21,7 +21,6 @@ class AiVisionSettingsSheet extends StatefulWidget {
 
 class _AiVisionSettingsSheetState extends State<AiVisionSettingsSheet> {
   final TextEditingController _keyController = TextEditingController();
-  final TextEditingController _proxyUrlController = TextEditingController();
   bool _obscureText = true;
   bool _isLoading = true;
   bool _isSaving = false;
@@ -35,24 +34,16 @@ class _AiVisionSettingsSheetState extends State<AiVisionSettingsSheet> {
 
   Future<void> _loadCurrentConfig() async {
     final key = await AiConfigService.instance.getApiKey();
-    final proxyUrl = await AiConfigService.instance.getProxyUrl();
     if (mounted) {
       setState(() {
         if (key != null && key.isNotEmpty) {
           _keyController.text = key;
         }
-        if (proxyUrl != null && proxyUrl.isNotEmpty) {
-          _proxyUrlController.text = proxyUrl;
-        }
-
-        if (proxyUrl != null && proxyUrl.isNotEmpty) {
-          _currentStatus = 'Proxy Active: $proxyUrl';
-        } else if (key != null && key.isNotEmpty) {
+        if (key != null && key.isNotEmpty) {
           _currentStatus =
-              'Direct Key: (${AiConfigService.instance.maskedKey})';
+              'Using your key (${AiConfigService.instance.maskedKey})';
         } else {
-          _currentStatus =
-              'Default Proxy: ${AiConfigService.defaultVisionProxyUrl}';
+          _currentStatus = 'Using the built-in key';
         }
         _isLoading = false;
       });
@@ -61,32 +52,23 @@ class _AiVisionSettingsSheetState extends State<AiVisionSettingsSheet> {
 
   Future<void> _saveConfig() async {
     final key = _keyController.text.trim();
-    final proxyUrl = _proxyUrlController.text.trim();
     setState(() => _isSaving = true);
     await AiConfigService.instance.setApiKey(key);
-    await AiConfigService.instance.setProxyUrl(proxyUrl);
     if (!mounted) return;
 
     setState(() {
       _isSaving = false;
-      if (proxyUrl.isNotEmpty) {
-        _currentStatus = 'Proxy Active: $proxyUrl';
-      } else if (key.isNotEmpty) {
-        _currentStatus = 'Direct Key: (${AiConfigService.instance.maskedKey})';
-      } else {
-        _currentStatus =
-            'Default Proxy: ${AiConfigService.defaultVisionProxyUrl}';
-      }
+      _currentStatus = key.isNotEmpty
+          ? 'Using your key (${AiConfigService.instance.maskedKey})'
+          : 'Using the built-in key';
     });
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          proxyUrl.isNotEmpty
-              ? 'Vision proxy URL and settings saved.'
-              : key.isNotEmpty
-              ? 'Gemini API key saved to device.'
-              : 'Cleared overrides. Falling back to default Vision Proxy.',
+          key.isNotEmpty
+              ? 'Gemini API key saved.'
+              : 'Key removed. Using the built-in key.',
         ),
       ),
     );
@@ -96,7 +78,6 @@ class _AiVisionSettingsSheetState extends State<AiVisionSettingsSheet> {
   Future<void> _clearConfig() async {
     setState(() {
       _keyController.clear();
-      _proxyUrlController.clear();
       _isSaving = true;
     });
     await AiConfigService.instance.clearApiKey();
@@ -105,14 +86,11 @@ class _AiVisionSettingsSheetState extends State<AiVisionSettingsSheet> {
 
     setState(() {
       _isSaving = false;
-      _currentStatus =
-          'Default Proxy: ${AiConfigService.defaultVisionProxyUrl}';
+      _currentStatus = 'Using the built-in key';
     });
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Cleared custom overrides. Using default Vision Proxy.'),
-      ),
+      const SnackBar(content: Text('Key removed. Using the built-in key.')),
     );
     Navigator.pop(context);
   }
@@ -120,7 +98,6 @@ class _AiVisionSettingsSheetState extends State<AiVisionSettingsSheet> {
   @override
   void dispose() {
     _keyController.dispose();
-    _proxyUrlController.dispose();
     super.dispose();
   }
 
@@ -162,7 +139,7 @@ class _AiVisionSettingsSheetState extends State<AiVisionSettingsSheet> {
                 ),
                 const SizedBox(width: 10),
                 Text(
-                  'AI Vision Settings',
+                  'Gemini API Key',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
@@ -173,7 +150,7 @@ class _AiVisionSettingsSheetState extends State<AiVisionSettingsSheet> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Configure your personal Gemini API key for cat recognition and silhouette cutout. The key remains stored only on this device.',
+              'Optional. Add your own Gemini key to check cat photos. It stays on this device.',
               style: TextStyle(
                 fontSize: 13,
                 color: AppColors.dynamicTextSecondary,
@@ -198,7 +175,7 @@ class _AiVisionSettingsSheetState extends State<AiVisionSettingsSheet> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Status: $_currentStatus',
+                      _currentStatus,
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -218,7 +195,7 @@ class _AiVisionSettingsSheetState extends State<AiVisionSettingsSheet> {
                 obscureText: _obscureText,
                 style: TextStyle(color: AppColors.dynamicTextPrimary),
                 decoration: InputDecoration(
-                  labelText: 'Gemini API Key (Optional client key)',
+                  labelText: 'Gemini API Key',
                   labelStyle: TextStyle(color: AppColors.dynamicTextSecondary),
                   hintText: 'AIzaSy...',
                   hintStyle: TextStyle(
@@ -255,36 +232,6 @@ class _AiVisionSettingsSheetState extends State<AiVisionSettingsSheet> {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _proxyUrlController,
-                style: TextStyle(color: AppColors.dynamicTextPrimary),
-                decoration: InputDecoration(
-                  labelText: 'Vision Proxy URL (Recommended for production)',
-                  labelStyle: TextStyle(color: AppColors.dynamicTextSecondary),
-                  hintText: 'https://admin-domain/api/vision',
-                  hintStyle: TextStyle(
-                    color: AppColors.dynamicTextSecondary.withAlpha(120),
-                  ),
-                  filled: true,
-                  fillColor: AppColors.dynamicFieldFill,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: AppColors.dynamicBorder),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: AppColors.dynamicBorder),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: AppColors.primary,
-                      width: 2,
-                    ),
-                  ),
-                ),
-              ),
             ],
             const SizedBox(height: 16),
             Row(
@@ -300,7 +247,7 @@ class _AiVisionSettingsSheetState extends State<AiVisionSettingsSheet> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: const Text('Clear Settings'),
+                    child: const Text('Remove Key'),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -326,7 +273,7 @@ class _AiVisionSettingsSheetState extends State<AiVisionSettingsSheet> {
                             ),
                           )
                         : const Text(
-                            'Save Config',
+                            'Save',
                             style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                   ),
@@ -336,7 +283,7 @@ class _AiVisionSettingsSheetState extends State<AiVisionSettingsSheet> {
             const SizedBox(height: 12),
             Center(
               child: Text(
-                'Get your key at aistudio.google.com/app/apikey',
+                'Get a free key at aistudio.google.com/app/apikey',
                 style: TextStyle(
                   fontSize: 11.5,
                   color: AppColors.dynamicTextSecondary.withAlpha(160),

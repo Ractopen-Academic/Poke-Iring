@@ -170,7 +170,7 @@ void main() {
 
       // Now Developer Tools should be revealed
       expect(find.text('Developer Tools'), findsOneWidget);
-      expect(find.text('AI Vision Engine'), findsOneWidget);
+      expect(find.text('Gemini API Key'), findsOneWidget);
 
       await tester.pump(const Duration(milliseconds: 600));
     });

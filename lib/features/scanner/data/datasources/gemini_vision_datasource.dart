@@ -26,8 +26,7 @@ class GeminiVisionDataSource {
   static const double minCatConfidence = 0.70;
 
   static const String unavailableReason =
-      'AI verification unavailable. Configure a Gemini key or Vision Proxy '
-      'to verify sightings.';
+      'Photo check unavailable. Add your own Gemini API key in Settings.';
   static const String failedReason =
       'AI verification failed. Please check your connection and try again.';
 
@@ -292,7 +291,7 @@ Guidelines:
           result: null,
           error:
               'Vision proxy endpoint returned 404 (not deployed at $proxyUrl). '
-              'Configure a personal Gemini API key in AI Vision Settings or deploy /api/vision.',
+              'Add your own Gemini API key in Settings to continue.',
         );
       }
 

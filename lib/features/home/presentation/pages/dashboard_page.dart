@@ -794,8 +794,8 @@ class _DashboardPageState extends State<DashboardPage> {
               children: [
                 _SettingsTile(
                   icon: Icons.psychology_outlined,
-                  title: 'AI Vision Engine',
-                  subtitle: 'Set your personal Gemini API key',
+                  title: 'Gemini API Key',
+                  subtitle: 'Add your own key (optional)',
                   onTap: () => AiVisionSettingsSheet.show(context),
                   showDivider: false,
                 ),
