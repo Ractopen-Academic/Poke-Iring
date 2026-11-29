@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/app_config.dart';
 import '../../../../core/services/audio_haptic_service.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../core/services/location_service_impl.dart';
@@ -396,7 +397,11 @@ class _LiveMapPageState extends State<LiveMapPage>
                 ),
                 MarkerLayer(
                   markers: [
-                    ..._nearbySightings.where((s) => !s.isExpired).map((
+                    ..._nearbySightings
+                        .where(
+                          (s) => AppConfig.keepMapSightingsAlive || !s.isExpired,
+                        )
+                        .map((
                       sighting,
                     ) {
                       return Marker(

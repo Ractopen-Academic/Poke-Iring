@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pokeiring/core/constants/app_config.dart';
 import 'package:pokeiring/features/auth/domain/entities/auth_user.dart';
 import 'package:pokeiring/features/dex/presentation/widgets/personal_sighting_heatmap.dart';
 import 'package:pokeiring/features/map/domain/entities/live_sighting.dart';
@@ -164,6 +165,10 @@ void main() {
     testWidgets(
       'CatMarkerAvatar renders shadow silhouette badge when 10+ mins old',
       (tester) async {
+        final previous = AppConfig.keepMapSightingsAlive;
+        AppConfig.keepMapSightingsAlive = false;
+        addTearDown(() => AppConfig.keepMapSightingsAlive = previous);
+
         final now = DateTime.now();
 
         final sighting = CatSighting(
@@ -204,6 +209,58 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.textContaining('Shadow'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'CatMarkerAvatar keeps expired sighting at full opacity with LIVE badge in showcase mode',
+      (tester) async {
+        final previous = AppConfig.keepMapSightingsAlive;
+        AppConfig.keepMapSightingsAlive = true;
+        addTearDown(() => AppConfig.keepMapSightingsAlive = previous);
+
+        final now = DateTime.now();
+        final expiredSighting = CatSighting(
+          id: 'sighting-showcase-test',
+          userId: 'u1',
+          authorName: 'Explorer',
+          photoUrl: '',
+          stickerUrl: '',
+          latitude: 10.314,
+          longitude: 123.972,
+          geohash: 'w721x',
+          barangay: 'Bankal',
+          city: 'Lapu-Lapu City',
+          region: 'Central Visayas',
+          country: 'Philippines',
+          breed: 'Puspin Tabby',
+          coatPattern: 'Tabby',
+          dominantColor: 'Orange',
+          rarityMultiplier: 1.5,
+          pawPoints: 110,
+          quirk: 'Friendly',
+          createdAt: now.subtract(const Duration(hours: 2)),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: CatMarkerAvatar.fromSighting(
+                  sighting: expiredSighting,
+                  onTap: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        expect(find.text('LIVE'), findsOneWidget);
+        expect(find.textContaining('Shadow'), findsNothing);
+        final opacityWidget = tester.widget<Opacity>(find.byType(Opacity));
+        expect(opacityWidget.opacity, equals(1.0));
       },
     );
 

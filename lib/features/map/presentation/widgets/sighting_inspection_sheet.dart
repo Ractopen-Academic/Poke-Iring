@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/app_config.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../domain/entities/live_sighting.dart';
 
@@ -135,7 +136,9 @@ class SightingInspectionSheet extends StatelessWidget {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            sighting.remainingFormatted,
+                            AppConfig.keepMapSightingsAlive
+                                ? 'LIVE'
+                                : sighting.remainingFormatted,
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,

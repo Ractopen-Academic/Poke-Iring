@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/app_config.dart';
 import '../../../scanner/domain/entities/cat_sighting.dart';
 import '../../domain/entities/live_sighting.dart';
 
@@ -125,6 +126,7 @@ class _CatMarkerAvatarState extends State<CatMarkerAvatar>
   }
 
   bool get _isSilhouette {
+    if (AppConfig.keepMapSightingsAlive) return false;
     if (widget.catSighting != null) {
       return widget.catSighting!.isSilhouettePhase;
     }
@@ -135,6 +137,7 @@ class _CatMarkerAvatarState extends State<CatMarkerAvatar>
   }
 
   double get _opacity {
+    if (AppConfig.keepMapSightingsAlive) return 1.0;
     if (widget.catSighting != null) return widget.catSighting!.spawnOpacity;
     if (widget.liveSighting != null) {
       return widget.liveSighting!.markerOpacity;
@@ -166,6 +169,7 @@ class _CatMarkerAvatarState extends State<CatMarkerAvatar>
   }
 
   String get _remainingLabel {
+    if (AppConfig.keepMapSightingsAlive) return 'LIVE';
     if (widget.catSighting != null) {
       return widget.catSighting!.remainingFormatted;
     }

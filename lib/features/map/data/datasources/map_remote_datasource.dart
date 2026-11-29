@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../../../core/constants/app_config.dart';
 import '../../../../core/services/data_purge_service.dart';
 import '../../domain/entities/live_sighting.dart';
 
@@ -18,6 +19,15 @@ class FirestoreMapDatasource implements MapRemoteDatasource {
 
   @override
   Stream<List<LiveSighting>> getActiveSightingsStream() {
+    if (AppConfig.keepMapSightingsAlive) {
+      return _firestore.collection('live_sightings').snapshots().map((
+        snapshot,
+      ) {
+        return snapshot.docs.map((doc) {
+          return LiveSighting.fromMap(doc.data(), doc.id);
+        }).toList();
+      });
+    }
     return _firestore
         .collection('live_sightings')
         .where(
@@ -103,6 +113,7 @@ class DevMapDatasource implements MapRemoteDatasource {
   }
 
   List<LiveSighting> get _activeSightings {
+    if (AppConfig.keepMapSightingsAlive) return List.unmodifiable(_sightings);
     return _sightings.where((s) => !s.isExpired).toList();
   }
 
