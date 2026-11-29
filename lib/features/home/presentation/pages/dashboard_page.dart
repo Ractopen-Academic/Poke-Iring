@@ -292,32 +292,32 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  Future<void> _handleDirectApkDownload([AndroidApkTarget? target]) async {
-    final targetUrl = target?.downloadUrl ?? AppVersion.devApkDownloadUrl;
-    final label = target != null ? '${target.label} ' : '';
-    final opened = await ApkDownloadService.instance.downloadDevApk(
-      customUrl: targetUrl,
-    );
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: AppColors.primary,
-        content: Text(
-          opened
-              ? 'Downloading Poke: Iring ${label}APK (${AppVersion.releaseTag})...'
-              : 'Direct APK download link copied to clipboard: $targetUrl',
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-      ),
-    );
-  }
-
   void _showDownloadApkDialog() {
     var selectedTarget = AppVersion.apkTargets[1]; // Default to Android 14
+    int? detectedSdk;
+    AndroidApkTarget? detectedTarget;
+    var hasStartedDetection = false;
+    var isDownloading = false;
+    var downloadProgress = 0.0;
+
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
+        builder: (ctx, setDialogState) {
+          if (!hasStartedDetection) {
+            hasStartedDetection = true;
+            ApkDownloadService.instance.detectDeviceTarget().then((detected) {
+              if (ctx.mounted && !isDownloading) {
+                setDialogState(() {
+                  detectedSdk = detected.sdkInt;
+                  detectedTarget = detected.target;
+                  selectedTarget = detected.target;
+                });
+              }
+            });
+          }
+          return AlertDialog(
           backgroundColor: AppColors.dynamicSurface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
@@ -348,7 +348,9 @@ class _DashboardPageState extends State<DashboardPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Select your Android version to download a dedicated 64-bit build compiled automatically by GitHub Actions.',
+                detectedSdk != null && detectedTarget != null
+                    ? 'Detected Android API $detectedSdk (${detectedTarget!.label}). Tap Download to fetch and open the installer directly.'
+                    : 'Select your Android version to download a dedicated 64-bit build compiled automatically by GitHub Actions.',
                 style: TextStyle(
                   fontSize: 13,
                   height: 1.4,
@@ -368,9 +370,11 @@ class _DashboardPageState extends State<DashboardPage> {
                       ),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(10),
-                        onTap: () {
-                          setDialogState(() => selectedTarget = target);
-                        },
+                        onTap: isDownloading
+                            ? null
+                            : () {
+                                setDialogState(() => selectedTarget = target);
+                              },
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             vertical: 8,
@@ -420,6 +424,29 @@ class _DashboardPageState extends State<DashboardPage> {
                   );
                 }).toList(),
               ),
+              if (isDownloading) ...[
+                const SizedBox(height: 14),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: downloadProgress > 0 ? downloadProgress : null,
+                    minHeight: 8,
+                    backgroundColor: AppColors.dynamicChromeTrack,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  downloadProgress > 0
+                      ? 'Downloading ${selectedTarget.label} APK... ${(downloadProgress * 100).toInt()}%'
+                      : 'Connecting to GitHub Release...',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
               _buildAboutMetaRow('Build Tag', AppVersion.releaseTag),
               const SizedBox(height: 6),
@@ -449,37 +476,83 @@ class _DashboardPageState extends State<DashboardPage> {
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: () async {
-                await ApkDownloadService.instance.copyTargetLink(
-                  selectedTarget,
-                );
-                if (ctx.mounted) Navigator.pop(ctx);
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      backgroundColor: AppColors.primaryDark,
-                      content: Text(
-                        '${selectedTarget.label} APK download URL copied to clipboard.',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  );
-                }
-              },
-              child: Text(
-                'Copy Link',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.dynamicTextSecondary,
+            if (!isDownloading)
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(
+                  'Cancel',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.dynamicTextSecondary,
+                  ),
                 ),
               ),
-            ),
+            if (!isDownloading)
+              TextButton(
+                onPressed: () async {
+                  await ApkDownloadService.instance.copyTargetLink(
+                    selectedTarget,
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        backgroundColor: AppColors.primaryDark,
+                        content: Text(
+                          '${selectedTarget.label} APK download URL copied to clipboard.',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    );
+                  }
+                },
+                child: Text(
+                  'Copy Link',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.dynamicTextSecondary,
+                  ),
+                ),
+              ),
             ElevatedButton.icon(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _handleDirectApkDownload(selectedTarget);
-              },
+              onPressed: isDownloading
+                  ? null
+                  : () async {
+                      setDialogState(() {
+                        isDownloading = true;
+                        downloadProgress = 0.0;
+                      });
+                      final status = await ApkDownloadService.instance
+                          .downloadAndInstallTargetApk(
+                            selectedTarget,
+                            onProgress: (p) {
+                              if (ctx.mounted) {
+                                setDialogState(() => downloadProgress = p);
+                              }
+                            },
+                          );
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (!mounted) return;
+                      final message = switch (status) {
+                        ApkInstallStatus.launchedInstaller =>
+                          'Opening Android installer for ${selectedTarget.label} APK...',
+                        ApkInstallStatus.permissionRequired =>
+                          'Allow "Install unknown apps" for Poke: Iring, then tap Download again.',
+                        ApkInstallStatus.openedBrowser =>
+                          'Downloading Poke: Iring ${selectedTarget.label} APK (${AppVersion.releaseTag})...',
+                        ApkInstallStatus.failed =>
+                          'Direct APK download link copied to clipboard: ${selectedTarget.downloadUrl}',
+                      };
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          backgroundColor: AppColors.primary,
+                          content: Text(
+                            message,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      );
+                    },
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
@@ -489,12 +562,15 @@ class _DashboardPageState extends State<DashboardPage> {
               ),
               icon: const Icon(Icons.download_rounded, size: 16),
               label: Text(
-                'Download ${selectedTarget.label}',
+                isDownloading
+                    ? 'Downloading...'
+                    : 'Download ${selectedTarget.label}',
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
           ],
-        ),
+        );
+        },
       ),
     );
   }

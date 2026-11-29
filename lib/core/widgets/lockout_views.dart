@@ -236,6 +236,21 @@ class VersionUpdateRequiredView extends StatefulWidget {
 
 class _VersionUpdateRequiredViewState extends State<VersionUpdateRequiredView> {
   AndroidApkTarget _selectedTarget = AppVersion.apkTargets[1];
+  bool _isDownloading = false;
+  double _downloadProgress = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _detectAndroidTarget();
+  }
+
+  Future<void> _detectAndroidTarget() async {
+    final detected = await ApkDownloadService.instance.detectDeviceTarget();
+    if (mounted) {
+      setState(() => _selectedTarget = detected.target);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -341,18 +356,79 @@ class _VersionUpdateRequiredViewState extends State<VersionUpdateRequiredView> {
                             );
                           }).toList(),
                         ),
+                        if (_isDownloading) ...[
+                          const SizedBox(height: 14),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: LinearProgressIndicator(
+                              value: _downloadProgress > 0
+                                  ? _downloadProgress
+                                  : null,
+                              minHeight: 8,
+                              backgroundColor: AppColors.dynamicChromeTrack,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _downloadProgress > 0
+                                ? 'Downloading ${_selectedTarget.label} APK... ${(_downloadProgress * 100).toInt()}%'
+                                : 'Connecting to GitHub Release...',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 16),
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton.icon(
-                            onPressed: () {
-                              ApkDownloadService.instance.downloadTargetApk(
-                                _selectedTarget,
-                              );
-                            },
+                            onPressed: _isDownloading
+                                ? null
+                                : () async {
+                                    final messenger = ScaffoldMessenger.of(
+                                      context,
+                                    );
+                                    setState(() {
+                                      _isDownloading = true;
+                                      _downloadProgress = 0.0;
+                                    });
+                                    final status = await ApkDownloadService
+                                        .instance
+                                        .downloadAndInstallTargetApk(
+                                          _selectedTarget,
+                                          onProgress: (p) {
+                                            if (mounted) {
+                                              setState(
+                                                () => _downloadProgress = p,
+                                              );
+                                            }
+                                          },
+                                        );
+                                    if (!mounted) return;
+                                    setState(() => _isDownloading = false);
+                                    if (status ==
+                                        ApkInstallStatus.permissionRequired) {
+                                      messenger.showSnackBar(
+                                        const SnackBar(
+                                          backgroundColor: AppColors.primary,
+                                          content: Text(
+                                            'Allow "Install unknown apps" for Poke: Iring, then tap Download again.',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
                             icon: const Icon(Icons.download_rounded, size: 18),
                             label: Text(
-                              'Download ${_selectedTarget.label} APK',
+                              _isDownloading
+                                  ? 'Downloading...'
+                                  : 'Download ${_selectedTarget.label} APK',
                               style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,

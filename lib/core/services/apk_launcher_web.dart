@@ -11,3 +11,11 @@ Future<bool> platformOpenExternalUrl(String url) async {
     return false;
   }
 }
+
+Future<int?> platformGetAndroidSdkInt() async => null;
+
+Future<String> platformDownloadAndInstallApk({
+  required String url,
+  required String fileName,
+  void Function(double progress)? onProgress,
+}) async => 'unavailable';
