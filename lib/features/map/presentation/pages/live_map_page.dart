@@ -399,30 +399,19 @@ class _LiveMapPageState extends State<LiveMapPage>
                   markers: [
                     ..._nearbySightings
                         .where(
-                          (s) => AppConfig.keepMapSightingsAlive || !s.isExpired,
+                          (s) =>
+                              AppConfig.keepMapSightingsAlive || !s.isExpired,
                         )
-                        .map((
-                      sighting,
-                    ) {
-                      return Marker(
-                        point: LatLng(sighting.latitude, sighting.longitude),
-                        width: 68,
-                        height: 88,
-                        child: CatMarkerAvatar.fromSighting(
-                          sighting: sighting,
-                          onBoop: () {
-                            AudioHapticService.instance.boopPin();
-                            _scannerRepository.boopSighting(
-                              sightingId: sighting.id,
-                              userId: widget.currentUserId,
-                            );
-                          },
-                          onTap: () {
-                            AudioHapticService.instance.boopPin();
-                            CatSightingDetailSheet.show(
-                              context: context,
+                        .map((sighting) {
+                          return Marker(
+                            point: LatLng(
+                              sighting.latitude,
+                              sighting.longitude,
+                            ),
+                            width: 68,
+                            height: 88,
+                            child: CatMarkerAvatar.fromSighting(
                               sighting: sighting,
-                              currentUserId: widget.currentUserId,
                               onBoop: () {
                                 AudioHapticService.instance.boopPin();
                                 _scannerRepository.boopSighting(
@@ -430,11 +419,24 @@ class _LiveMapPageState extends State<LiveMapPage>
                                   userId: widget.currentUserId,
                                 );
                               },
-                            );
-                          },
-                        ),
-                      );
-                    }),
+                              onTap: () {
+                                AudioHapticService.instance.boopPin();
+                                CatSightingDetailSheet.show(
+                                  context: context,
+                                  sighting: sighting,
+                                  currentUserId: widget.currentUserId,
+                                  onBoop: () {
+                                    AudioHapticService.instance.boopPin();
+                                    _scannerRepository.boopSighting(
+                                      sightingId: sighting.id,
+                                      userId: widget.currentUserId,
+                                    );
+                                  },
+                                );
+                              },
+                            ),
+                          );
+                        }),
                     Marker(
                       point: activeLocation,
                       width: 44,
