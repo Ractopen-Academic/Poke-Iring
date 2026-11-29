@@ -296,6 +296,7 @@ class _DashboardPageState extends State<DashboardPage> {
     var selectedTarget = AppVersion.apkTargets[1]; // Default to Android 14
     int? detectedSdk;
     AndroidApkTarget? detectedTarget;
+    DevReleaseCheckResult? releaseCheck;
     var hasStartedDetection = false;
     var isDownloading = false;
     var downloadProgress = 0.0;
@@ -316,260 +317,329 @@ class _DashboardPageState extends State<DashboardPage> {
                 });
               }
             });
+            ApkDownloadService.instance.checkForDevReleaseUpdate().then((res) {
+              if (ctx.mounted) {
+                setDialogState(() => releaseCheck = res);
+              }
+            });
           }
-          return AlertDialog(
-            backgroundColor: AppColors.dynamicSurface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(color: AppColors.dynamicBorder),
-            ),
-            title: Row(
-              children: [
-                const Icon(
-                  Icons.android_rounded,
-                  size: 22,
-                  color: AppColors.primary,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Download Dev APK',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.dynamicTextPrimary,
-                    ),
+          final isUpToDate = releaseCheck?.isUpToDate == true;
+          final shortSha =
+              releaseCheck?.latestCommitSha != null &&
+                  releaseCheck!.latestCommitSha!.length >= 7
+              ? releaseCheck!.latestCommitSha!.substring(0, 7)
+              : releaseCheck?.latestCommitSha;
+          return PopScope(
+            canPop: !isDownloading,
+            child: AlertDialog(
+              backgroundColor: AppColors.dynamicSurface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(color: AppColors.dynamicBorder),
+              ),
+              title: Row(
+                children: [
+                  const Icon(
+                    Icons.android_rounded,
+                    size: 22,
+                    color: AppColors.primary,
                   ),
-                ),
-              ],
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  detectedSdk != null && detectedTarget != null
-                      ? 'Detected Android API $detectedSdk (${detectedTarget!.label}). Tap Download to fetch and open the installer directly.'
-                      : 'Select your Android version to download a dedicated 64-bit build compiled automatically by GitHub Actions.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.4,
-                    color: AppColors.dynamicTextSecondary,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: AppVersion.apkTargets.map((target) {
-                    final isSelected = selectedTarget.id == target.id;
-                    return Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          right: target.id == AppVersion.apkTargets.last.id
-                              ? 0
-                              : 6,
-                        ),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: isDownloading
-                              ? null
-                              : () {
-                                  setDialogState(() => selectedTarget = target);
-                                },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 8,
-                              horizontal: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? AppColors.primary
-                                  : AppColors.dynamicChromeTrack,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: isSelected
-                                    ? AppColors.primary
-                                    : AppColors.dynamicBorder,
-                              ),
-                            ),
-                            child: Column(
-                              children: [
-                                Text(
-                                  target.label,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: isSelected
-                                        ? Colors.white
-                                        : AppColors.dynamicTextPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  target.apiBadge,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: isSelected
-                                        ? Colors.white.withAlpha(220)
-                                        : AppColors.dynamicTextSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Download Dev APK',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.dynamicTextPrimary,
                       ),
-                    );
-                  }).toList(),
-                ),
-                if (isDownloading) ...[
-                  const SizedBox(height: 14),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      value: downloadProgress > 0 ? downloadProgress : null,
-                      minHeight: 8,
-                      backgroundColor: AppColors.dynamicChromeTrack,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    downloadProgress > 0
-                        ? 'Downloading ${selectedTarget.label} APK... ${(downloadProgress * 100).toInt()}%'
-                        : 'Connecting to GitHub Release...',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
                     ),
                   ),
                 ],
-                const SizedBox(height: 14),
-                _buildAboutMetaRow('Build Tag', AppVersion.releaseTag),
-                const SizedBox(height: 6),
-                _buildAboutMetaRow('Target ABI', selectedTarget.subtitle),
-                const SizedBox(height: 6),
-                _buildAboutMetaRow('Channel', 'GitHub Actions Dev Release'),
-                const SizedBox(height: 6),
-                _buildAboutMetaRow('Data Sync', 'Backend Authoritative'),
-                const SizedBox(height: 14),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withAlpha(18),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.primary.withAlpha(55)),
-                  ),
-                  child: SelectableText(
-                    selectedTarget.downloadUrl,
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    detectedSdk != null && detectedTarget != null
+                        ? 'Detected Android API $detectedSdk (${detectedTarget!.label}). Tap Download to fetch and open the installer directly.'
+                        : 'Select your Android version to download a dedicated 64-bit build compiled automatically by GitHub Actions.',
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.dynamicTextPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              if (!isDownloading)
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text(
-                    'Cancel',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      height: 1.4,
                       color: AppColors.dynamicTextSecondary,
                     ),
                   ),
-                ),
-              if (!isDownloading)
-                TextButton(
-                  onPressed: () async {
-                    await ApkDownloadService.instance.copyTargetLink(
-                      selectedTarget,
-                    );
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          backgroundColor: AppColors.primaryDark,
-                          content: Text(
-                            '${selectedTarget.label} APK download URL copied to clipboard.',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                  if (releaseCheck != null && !releaseCheck!.checkFailed) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (isUpToDate ? Colors.green : AppColors.primary)
+                            .withAlpha(24),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: (isUpToDate ? Colors.green : AppColors.primary)
+                              .withAlpha(90),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            isUpToDate
+                                ? Icons.check_circle_rounded
+                                : Icons.new_releases_rounded,
+                            size: 16,
+                            color: isUpToDate
+                                ? Colors.green
+                                : AppColors.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              isUpToDate
+                                  ? 'Already up to date${shortSha != null ? ' ($shortSha)' : ''}.'
+                                  : 'Newer build available${shortSha != null ? ' ($shortSha)' : ''}.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: isUpToDate
+                                    ? Colors.green.shade700
+                                    : AppColors.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  Row(
+                    children: AppVersion.apkTargets.map((target) {
+                      final isSelected = selectedTarget.id == target.id;
+                      return Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            right: target.id == AppVersion.apkTargets.last.id
+                                ? 0
+                                : 6,
+                          ),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: isDownloading
+                                ? null
+                                : () {
+                                    setDialogState(
+                                      () => selectedTarget = target,
+                                    );
+                                  },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 8,
+                                horizontal: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? AppColors.primary
+                                    : AppColors.dynamicChromeTrack,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? AppColors.primary
+                                      : AppColors.dynamicBorder,
+                                ),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    target.label,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: isSelected
+                                          ? Colors.white
+                                          : AppColors.dynamicTextPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    target.apiBadge,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: isSelected
+                                          ? Colors.white.withAlpha(220)
+                                          : AppColors.dynamicTextSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       );
-                    }
-                  },
-                  child: Text(
-                    'Copy Link',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.dynamicTextSecondary,
+                    }).toList(),
+                  ),
+                  if (isDownloading) ...[
+                    const SizedBox(height: 14),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: downloadProgress > 0 ? downloadProgress : null,
+                        minHeight: 8,
+                        backgroundColor: AppColors.dynamicChromeTrack,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      downloadProgress > 0
+                          ? 'Downloading ${selectedTarget.label} APK... ${(downloadProgress * 100).toInt()}%'
+                          : 'Connecting to GitHub Release...',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  _buildAboutMetaRow('Build Tag', AppVersion.releaseTag),
+                  const SizedBox(height: 6),
+                  _buildAboutMetaRow('Target ABI', selectedTarget.subtitle),
+                  const SizedBox(height: 6),
+                  _buildAboutMetaRow('Channel', 'GitHub Actions Dev Release'),
+                  const SizedBox(height: 6),
+                  _buildAboutMetaRow('Data Sync', 'Backend Authoritative'),
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withAlpha(18),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: AppColors.primary.withAlpha(55),
+                      ),
+                    ),
+                    child: SelectableText(
+                      selectedTarget.downloadUrl,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.dynamicTextPrimary,
+                      ),
                     ),
                   ),
-                ),
-              ElevatedButton.icon(
-                onPressed: isDownloading
-                    ? null
-                    : () async {
-                        setDialogState(() {
-                          isDownloading = true;
-                          downloadProgress = 0.0;
-                        });
-                        final status = await ApkDownloadService.instance
-                            .downloadAndInstallTargetApk(
-                              selectedTarget,
-                              onProgress: (p) {
-                                if (ctx.mounted) {
-                                  setDialogState(() => downloadProgress = p);
-                                }
-                              },
-                            );
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        if (!mounted) return;
-                        final message = switch (status) {
-                          ApkInstallStatus.launchedInstaller =>
-                            'Opening Android installer for ${selectedTarget.label} APK...',
-                          ApkInstallStatus.permissionRequired => 'Allow "Install unknown apps" for Poke: Iring, then tap Download again.',
-                          ApkInstallStatus.openedBrowser =>
-                            'Downloading Poke: Iring ${selectedTarget.label} APK (${AppVersion.releaseTag})...',
-                          ApkInstallStatus.failed =>
-                            'Direct APK download link copied to clipboard: ${selectedTarget.downloadUrl}',
-                        };
+                ],
+              ),
+              actions: [
+                if (!isDownloading)
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: Text(
+                      'Cancel',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.dynamicTextSecondary,
+                      ),
+                    ),
+                  ),
+                if (!isDownloading)
+                  TextButton(
+                    onPressed: () async {
+                      await ApkDownloadService.instance.copyTargetLink(
+                        selectedTarget,
+                      );
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            backgroundColor: AppColors.primary,
+                            backgroundColor: AppColors.primaryDark,
                             content: Text(
-                              message,
+                              '${selectedTarget.label} APK download URL copied to clipboard.',
                               style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
                         );
-                      },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+                      }
+                    },
+                    child: Text(
+                      'Copy Link',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.dynamicTextSecondary,
+                      ),
+                    ),
+                  ),
+                ElevatedButton.icon(
+                  onPressed: isDownloading
+                      ? null
+                      : () async {
+                          setDialogState(() {
+                            isDownloading = true;
+                            downloadProgress = 0.0;
+                          });
+                          final status = await ApkDownloadService.instance
+                              .downloadAndInstallTargetApk(
+                                selectedTarget,
+                                onProgress: (p) {
+                                  if (ctx.mounted) {
+                                    setDialogState(() => downloadProgress = p);
+                                  }
+                                },
+                              );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (!mounted) return;
+                          final message = switch (status) {
+                            ApkInstallStatus.launchedInstaller =>
+                              'Opening Android installer for ${selectedTarget.label} APK...',
+                            ApkInstallStatus.permissionRequired => 'Allow "Install unknown apps" for Poke: Iring, then tap Download again.',
+                            ApkInstallStatus.openedBrowser =>
+                              'Downloading Poke: Iring ${selectedTarget.label} APK (${AppVersion.releaseTag})...',
+                            ApkInstallStatus.failed =>
+                              'Direct APK download link copied to clipboard: ${selectedTarget.downloadUrl}',
+                          };
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              backgroundColor: AppColors.primary,
+                              content: Text(
+                                message,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: const Icon(Icons.download_rounded, size: 16),
+                  label: Text(
+                    isDownloading
+                        ? 'Downloading...'
+                        : isUpToDate
+                        ? 'Reinstall ${selectedTarget.label}'
+                        : 'Download ${selectedTarget.label}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
-                icon: const Icon(Icons.download_rounded, size: 16),
-                label: Text(
-                  isDownloading
-                      ? 'Downloading...'
-                      : 'Download ${selectedTarget.label}',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
+              ],
+            ),
           );
         },
       ),

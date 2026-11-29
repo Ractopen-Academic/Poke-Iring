@@ -100,7 +100,7 @@ jobs:
           ORG_GRADLE_PROJECT_pokeiringTargetSdk: ${{ matrix.target_sdk }}
         run: |
           BUILD_TYPE="${{ inputs.build_type || 'release' }}"
-          DEFINES="--dart-define=VISION_PROXY_URL=${VISION_PROXY_URL} --dart-define=ANDROID_TARGET_LABEL=${{ matrix.target_id }}"
+          DEFINES="--dart-define=VISION_PROXY_URL=${VISION_PROXY_URL} --dart-define=ANDROID_TARGET_LABEL=${{ matrix.target_id }} --dart-define=BUILD_COMMIT_SHA=${{ github.sha }}"
           if [ "$BUILD_TYPE" = "release" ]; then
             flutter build apk --release --target-platform android-arm64 --tree-shake-icons $DEFINES
           else

@@ -30,6 +30,10 @@ class AppVersion {
     'ANDROID_TARGET_LABEL',
     defaultValue: 'universal',
   );
+  static const String buildCommitSha = String.fromEnvironment(
+    'BUILD_COMMIT_SHA',
+    defaultValue: '',
+  );
 
   static const String _devReleaseBaseUrl =
       'https://github.com/Ractopen-Academic/Poke-Iring/releases/download/dev-latest';

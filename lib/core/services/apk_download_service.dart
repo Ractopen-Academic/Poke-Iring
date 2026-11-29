@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 
 import '../constants/app_version.dart';
 import 'apk_launcher_stub.dart'
@@ -11,14 +14,80 @@ enum ApkInstallStatus {
   failed,
 }
 
+class DevReleaseCheckResult {
+  final bool isUpToDate;
+  final String? latestCommitSha;
+  final bool checkFailed;
+
+  const DevReleaseCheckResult({
+    required this.isUpToDate,
+    this.latestCommitSha,
+    this.checkFailed = false,
+  });
+}
+
 class ApkDownloadService {
   ApkDownloadService._();
 
   static final ApkDownloadService instance = ApkDownloadService._();
 
+  static const String _releaseApiUrl =
+      'https://api.github.com/repos/Ractopen-Academic/Poke-Iring/releases/tags/dev-latest';
+
   String get directApkUrl => AppVersion.devApkDownloadUrl;
   String get releasePageUrl => AppVersion.devReleasePageUrl;
   List<AndroidApkTarget> get targets => AppVersion.apkTargets;
+
+  /// Checks GitHub Releases `dev-latest` to see if the installed APK commit
+  /// already matches the latest published CI build.
+  Future<DevReleaseCheckResult> checkForDevReleaseUpdate() async {
+    try {
+      final response = await http
+          .get(
+            Uri.parse(_releaseApiUrl),
+            headers: const {'Accept': 'application/vnd.github+json'},
+          )
+          .timeout(const Duration(seconds: 4));
+
+      if (response.statusCode != 200) {
+        return const DevReleaseCheckResult(
+          isUpToDate: false,
+          checkFailed: true,
+        );
+      }
+
+      final data = jsonDecode(response.body);
+      if (data is! Map<String, dynamic>) {
+        return const DevReleaseCheckResult(
+          isUpToDate: false,
+          checkFailed: true,
+        );
+      }
+
+      final body = data['body'] as String? ?? '';
+      final match = RegExp(r'from commit ([0-9a-fA-F]{7,40})').firstMatch(body);
+      final latestSha = match?.group(1)?.toLowerCase();
+      final currentSha = AppVersion.buildCommitSha.trim().toLowerCase();
+
+      if (latestSha != null &&
+          currentSha.isNotEmpty &&
+          (latestSha == currentSha ||
+              latestSha.startsWith(currentSha) ||
+              currentSha.startsWith(latestSha))) {
+        return DevReleaseCheckResult(
+          isUpToDate: true,
+          latestCommitSha: latestSha,
+        );
+      }
+
+      return DevReleaseCheckResult(
+        isUpToDate: false,
+        latestCommitSha: latestSha,
+      );
+    } catch (_) {
+      return const DevReleaseCheckResult(isUpToDate: false, checkFailed: true);
+    }
+  }
 
   /// Detects the device's Android SDK level and returns the matching APK target.
   Future<({AndroidApkTarget target, int? sdkInt})> detectDeviceTarget() async {
