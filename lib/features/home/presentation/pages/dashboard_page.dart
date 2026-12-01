@@ -293,7 +293,7 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   void _showDownloadApkDialog() {
-    var selectedTarget = AppVersion.apkTargets[1]; // Default to Android 14
+    var selectedTarget = AppVersion.defaultApkTarget; // Default to Android 14
     int? detectedSdk;
     AndroidApkTarget? detectedTarget;
     DevReleaseCheckResult? releaseCheck;
@@ -363,7 +363,9 @@ class _DashboardPageState extends State<DashboardPage> {
                 children: [
                   Text(
                     detectedSdk != null && detectedTarget != null
-                        ? 'Detected Android API $detectedSdk (${detectedTarget!.label}). Tap Download to fetch and open the installer directly.'
+                        ? (detectedSdk! < 31
+                              ? 'Detected Android API $detectedSdk. Minimum supported version is Android 12 (API 31).'
+                              : 'Detected Android API $detectedSdk (${detectedTarget!.label}). Tap Download to fetch and open the installer directly.')
                         : 'Select your Android version to download a dedicated 64-bit build compiled automatically by GitHub Actions.',
                     style: TextStyle(
                       fontSize: 13,
@@ -419,73 +421,97 @@ class _DashboardPageState extends State<DashboardPage> {
                     ),
                   ],
                   const SizedBox(height: 14),
-                  Row(
-                    children: AppVersion.apkTargets.map((target) {
-                      final isSelected = selectedTarget.id == target.id;
-                      return Expanded(
-                        child: Padding(
-                          padding: EdgeInsets.only(
-                            right: target.id == AppVersion.apkTargets.last.id
-                                ? 0
-                                : 6,
-                          ),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(10),
-                            onTap: isDownloading
-                                ? null
-                                : () {
-                                    setDialogState(
-                                      () => selectedTarget = target,
-                                    );
-                                  },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 8,
-                                horizontal: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? AppColors.primary
-                                    : AppColors.dynamicChromeTrack,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? AppColors.primary
-                                      : AppColors.dynamicBorder,
-                                ),
-                              ),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    target.label,
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: isSelected
-                                          ? Colors.white
-                                          : AppColors.dynamicTextPrimary,
+                  Column(
+                    children: [
+                      for (var i = 0; i < AppVersion.apkTargets.length; i += 2) ...[
+                        if (i > 0) const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            for (var j = 0; j < 2; j++)
+                              if (i + j < AppVersion.apkTargets.length)
+                                Expanded(
+                                  child: Padding(
+                                    padding: EdgeInsets.only(
+                                      right: j == 0 ? 6 : 0,
+                                    ),
+                                    child: Builder(
+                                      builder: (context) {
+                                        final target =
+                                            AppVersion.apkTargets[i + j];
+                                        final isSelected =
+                                            selectedTarget.id == target.id;
+                                        return InkWell(
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                          onTap: isDownloading
+                                              ? null
+                                              : () {
+                                                  setDialogState(
+                                                    () =>
+                                                        selectedTarget = target,
+                                                  );
+                                                },
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 8,
+                                              horizontal: 6,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: isSelected
+                                                  ? AppColors.primary
+                                                  : AppColors
+                                                        .dynamicChromeTrack,
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              border: Border.all(
+                                                color: isSelected
+                                                    ? AppColors.primary
+                                                    : AppColors.dynamicBorder,
+                                              ),
+                                            ),
+                                            child: Column(
+                                              children: [
+                                                Text(
+                                                  target.label,
+                                                  textAlign: TextAlign.center,
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: isSelected
+                                                        ? Colors.white
+                                                        : AppColors
+                                                              .dynamicTextPrimary,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  target.apiBadge,
+                                                  textAlign: TextAlign.center,
+                                                  style: TextStyle(
+                                                    fontSize: 9.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: isSelected
+                                                        ? Colors.white
+                                                              .withAlpha(220)
+                                                        : AppColors
+                                                              .dynamicTextSecondary,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        );
+                                      },
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    target.apiBadge,
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: isSelected
-                                          ? Colors.white.withAlpha(220)
-                                          : AppColors.dynamicTextSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                                )
+                              else
+                                const Expanded(child: SizedBox.shrink()),
+                          ],
                         ),
-                      );
-                    }).toList(),
+                      ],
+                    ],
                   ),
                   if (isDownloading) ...[
                     const SizedBox(height: 14),

@@ -38,11 +38,13 @@ class AppVersion {
   static const String _devReleaseBaseUrl =
       'https://github.com/Ractopen-Academic/Poke-Iring/releases/download/dev-latest';
 
-  /// Direct download URL for the universal fallback Dev APK (Android 13+).
+  /// Direct download URL for the universal fallback Dev APK (Android 12+).
   static const String devApkDownloadUrl =
       '$_devReleaseBaseUrl/pokeiring-dev.apk';
 
   /// Separate target-specific Dev APK download URLs from GitHub Actions Releases.
+  static const String android12ApkDownloadUrl =
+      '$_devReleaseBaseUrl/pokeiring-android12.apk';
   static const String android13ApkDownloadUrl =
       '$_devReleaseBaseUrl/pokeiring-android13.apk';
   static const String android14ApkDownloadUrl =
@@ -51,6 +53,13 @@ class AppVersion {
       '$_devReleaseBaseUrl/pokeiring-android15up.apk';
 
   static const List<AndroidApkTarget> apkTargets = [
+    AndroidApkTarget(
+      id: 'android12',
+      label: 'Android 12',
+      apiBadge: 'API 31–32',
+      subtitle: 'Android 12 (arm64-v8a)',
+      downloadUrl: android12ApkDownloadUrl,
+    ),
     AndroidApkTarget(
       id: 'android13',
       label: 'Android 13',
@@ -73,6 +82,11 @@ class AppVersion {
       downloadUrl: android15UpApkDownloadUrl,
     ),
   ];
+
+  static AndroidApkTarget targetById(String id) =>
+      apkTargets.firstWhere((t) => t.id == id, orElse: () => apkTargets.first);
+
+  static AndroidApkTarget get defaultApkTarget => targetById('android14');
 
   /// GitHub Release page for the latest development build.
   static const String devReleasePageUrl =

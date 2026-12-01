@@ -33,6 +33,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - target_id: android12
+            label: Android 12 (API 31-32)
+            min_sdk: '31'
+            target_sdk: '32'
+            asset_file: pokeiring-android12.apk
           - target_id: android13
             label: Android 13 (API 33)
             min_sdk: '33'
@@ -127,7 +132,7 @@ jobs:
           retention-days: 14
 
   publish-release:
-    name: Publish Android 13 / 14 / 15+ APKs to GitHub Releases
+    name: Publish Android 12 / 13 / 14 / 15+ APKs to GitHub Releases
     needs: [ build-apk ]
     runs-on: ubuntu-latest
 
@@ -142,7 +147,7 @@ jobs:
       - name: Prepare Universal Fallback Alias
         run: |
           ls -la release-assets
-          cp release-assets/pokeiring-android13.apk release-assets/pokeiring-dev.apk
+          cp release-assets/pokeiring-android12.apk release-assets/pokeiring-dev.apk
 
       - name: Upload Combined Workflow Artifact
         uses: actions/upload-artifact@4cec3d8aa04e39d1a68397de0c4cd6fb9dce8ec1 # v4.6.1
@@ -159,10 +164,11 @@ jobs:
           TAG="dev-latest"
           TITLE="Poke: Iring Dev Build (${BUILD_TYPE})"
           NOTES="Automated arm64-v8a APK builds from commit ${GITHUB_SHA}:
+          - pokeiring-android12.apk — Android 12 (API 31-32)
           - pokeiring-android13.apk — Android 13 (API 33)
           - pokeiring-android14.apk — Android 14 (API 34)
           - pokeiring-android15up.apk — Android 15+ (API 35+)
-          - pokeiring-dev.apk — Universal fallback (Android 13+)"
+          - pokeiring-dev.apk — Universal fallback (Android 12+)"
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/*.apk --repo "${{ github.repository }}" --clobber
             gh release edit "$TAG" --repo "${{ github.repository }}" --title "$TITLE" --notes "$NOTES" --prerelease

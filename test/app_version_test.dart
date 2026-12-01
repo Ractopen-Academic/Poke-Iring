@@ -14,11 +14,17 @@ void main() {
       expect(AppVersion.buildSubtitle, contains(AppVersion.buildDate));
     });
 
-    test('exposes separate APK targets for Android 13, 14, and 15+', () {
-      expect(AppVersion.apkTargets.length, equals(3));
+    test('exposes separate APK targets for Android 12, 13, 14, and 15+', () {
+      expect(AppVersion.apkTargets.length, equals(4));
       expect(
         AppVersion.apkTargets.map((t) => t.id).toList(),
-        equals(['android13', 'android14', 'android15up']),
+        equals(['android12', 'android13', 'android14', 'android15up']),
+      );
+      expect(AppVersion.defaultApkTarget.id, equals('android14'));
+      expect(AppVersion.targetById('android12').id, equals('android12'));
+      expect(
+        AppVersion.android12ApkDownloadUrl,
+        endsWith('/pokeiring-android12.apk'),
       );
       expect(
         AppVersion.android13ApkDownloadUrl,

@@ -93,15 +93,18 @@ class ApkDownloadService {
   Future<({AndroidApkTarget target, int? sdkInt})> detectDeviceTarget() async {
     final sdk = await platformGetAndroidSdkInt();
     if (sdk == null) {
-      return (target: AppVersion.apkTargets[1], sdkInt: null);
+      return (target: AppVersion.defaultApkTarget, sdkInt: null);
     }
     if (sdk >= 35) {
-      return (target: AppVersion.apkTargets[2], sdkInt: sdk);
+      return (target: AppVersion.targetById('android15up'), sdkInt: sdk);
     }
     if (sdk == 34) {
-      return (target: AppVersion.apkTargets[1], sdkInt: sdk);
+      return (target: AppVersion.targetById('android14'), sdkInt: sdk);
     }
-    return (target: AppVersion.apkTargets[0], sdkInt: sdk);
+    if (sdk == 33) {
+      return (target: AppVersion.targetById('android13'), sdkInt: sdk);
+    }
+    return (target: AppVersion.targetById('android12'), sdkInt: sdk);
   }
 
   /// Downloads the APK directly into the app cache and opens the Android
