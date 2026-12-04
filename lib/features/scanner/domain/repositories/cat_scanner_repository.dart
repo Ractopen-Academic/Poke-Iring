@@ -35,4 +35,6 @@ abstract class CatScannerRepository {
     required String userId,
     required bool isCat,
   });
+
+  Future<CatSighting?> getLatestSighting({String? userId});
 }

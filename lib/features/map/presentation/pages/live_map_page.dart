@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 
@@ -17,6 +18,7 @@ import '../../../scanner/domain/entities/cat_sighting.dart';
 import '../../../scanner/domain/repositories/cat_scanner_repository.dart';
 import '../../../scanner/presentation/widgets/cat_sighting_detail_sheet.dart';
 import '../../data/datasources/cached_tile_provider.dart';
+import '../../data/services/directions_service.dart';
 import '../../domain/entities/user_location.dart';
 import '../widgets/cat_marker_avatar.dart';
 import '../widgets/cute_paw_compass_pointer.dart';
@@ -30,6 +32,7 @@ class LiveMapPage extends StatefulWidget {
   final VoidCallback? onTileError;
   final LocationService? locationService;
   final CatScannerRepository? scannerRepository;
+  final DirectionsService? directionsService;
   final String currentUserId;
   final bool isMapActive;
   final GlobalKey? locationBadgeKey;
@@ -45,6 +48,7 @@ class LiveMapPage extends StatefulWidget {
     this.onTileError,
     this.locationService,
     this.scannerRepository,
+    this.directionsService,
     this.currentUserId = 'default-explorer',
     this.isMapActive = true,
     this.locationBadgeKey,
@@ -64,12 +68,19 @@ class _LiveMapPageState extends State<LiveMapPage>
   late final TileProvider _tileProvider;
   late final LocationService _locationService;
   late final CatScannerRepository _scannerRepository;
+  late final DirectionsService _directionsService;
   StreamSubscription<UserLocation>? _locationSubscription;
   StreamSubscription<List<CatSighting>>? _sightingsSubscription;
   List<CatSighting> _nearbySightings = const [];
   UserLocation? _currentUserLocation;
   LatLng? _sightingsCenter;
   bool _hasCenteredOnUser = false;
+
+  CatSighting? _activeTravelTarget;
+  TravelRoute? _activeRoute;
+  TravelMode _travelMode = TravelMode.walking;
+  bool _isLoadingRoute = false;
+  bool _showStepsExpanded = false;
 
   final ValueNotifier<double> _rotationNotifier = ValueNotifier<double>(0.0);
   final ValueNotifier<bool> _offCenterNotifier = ValueNotifier<bool>(false);
@@ -82,6 +93,7 @@ class _LiveMapPageState extends State<LiveMapPage>
     _tileProvider = CachedTileProvider();
     _locationService = widget.locationService ?? LocationServiceImpl();
     _scannerRepository = widget.scannerRepository ?? CatScannerRepositoryImpl();
+    _directionsService = widget.directionsService ?? DirectionsService();
     _rotationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 320),
@@ -105,7 +117,9 @@ class _LiveMapPageState extends State<LiveMapPage>
         .watchNearbySightings(
           latitude: target.latitude,
           longitude: target.longitude,
-          radiusKm: 25.0,
+          // 0 disables tight local distance filtering so sightings snapped in
+          // different locations remain visible across the map.
+          radiusKm: 0,
         )
         .listen((sightings) {
           if (mounted) {
@@ -128,6 +142,73 @@ class _LiveMapPageState extends State<LiveMapPage>
         _sightingsSubscription?.cancel();
       }
     }
+  }
+
+  Future<void> _startNavigationTo(
+    CatSighting target, {
+    TravelMode? mode,
+  }) async {
+    final selectedMode = mode ?? _travelMode;
+    final origin = _currentUserLocation != null
+        ? LatLng(
+            _currentUserLocation!.latitude,
+            _currentUserLocation!.longitude,
+          )
+        : widget.initialCenter;
+    final destination = LatLng(target.latitude, target.longitude);
+
+    setState(() {
+      _activeTravelTarget = target;
+      _travelMode = selectedMode;
+      _isLoadingRoute = true;
+    });
+
+    final route = await _directionsService.getRoute(
+      origin: origin,
+      destination: destination,
+      mode: selectedMode,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _activeRoute = route;
+      _isLoadingRoute = false;
+    });
+
+    try {
+      final midpoint = LatLng(
+        (origin.latitude + destination.latitude) / 2,
+        (origin.longitude + destination.longitude) / 2,
+      );
+      _mapController.move(midpoint, 15.0);
+    } catch (_) {}
+  }
+
+  void _stopNavigation() {
+    setState(() {
+      _activeTravelTarget = null;
+      _activeRoute = null;
+      _isLoadingRoute = false;
+      _showStepsExpanded = false;
+    });
+  }
+
+  double? _remainingMetersToTarget() {
+    final target = _activeTravelTarget;
+    if (target == null) return null;
+    final origin = _currentUserLocation != null
+        ? LatLng(
+            _currentUserLocation!.latitude,
+            _currentUserLocation!.longitude,
+          )
+        : widget.initialCenter;
+    return GeohashUtils.distanceKm(
+          origin.latitude,
+          origin.longitude,
+          target.latitude,
+          target.longitude,
+        ) *
+        1000.0;
   }
 
   Future<void> _initLocation() async {
@@ -395,6 +476,23 @@ class _LiveMapPageState extends State<LiveMapPage>
                     },
                   ),
                 ),
+                if (_activeRoute != null && _activeRoute!.points.length >= 2)
+                  PolylineLayer(
+                    polylines: [
+                      Polyline(
+                        points: _activeRoute!.points,
+                        strokeWidth: 7.0,
+                        color: Colors.white.withAlpha(220),
+                      ),
+                      Polyline(
+                        points: _activeRoute!.points,
+                        strokeWidth: 4.5,
+                        color: _activeRoute!.isOfflineFallback
+                            ? const Color(0xFFF59E0B)
+                            : const Color(0xFF1A73E8),
+                      ),
+                    ],
+                  ),
                 MarkerLayer(
                   markers: [
                     ..._nearbySightings
@@ -432,6 +530,7 @@ class _LiveMapPageState extends State<LiveMapPage>
                                       userId: widget.currentUserId,
                                     );
                                   },
+                                  onDirections: () => _startNavigationTo(sighting),
                                 );
                               },
                             ),
@@ -559,7 +658,7 @@ class _LiveMapPageState extends State<LiveMapPage>
             ),
           Positioned(
             right: 16,
-            bottom: 108,
+            bottom: _activeTravelTarget != null ? 260 : 108,
             child: KeyedSubtree(
               key: widget.recenterButtonKey,
               child: Tooltip(
@@ -576,7 +675,212 @@ class _LiveMapPageState extends State<LiveMapPage>
               ),
             ),
           ),
+          if (_activeTravelTarget != null)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 104,
+              child: _buildTravelNavigationCard(activeLocation),
+            ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildTravelNavigationCard(LatLng origin) {
+    final target = _activeTravelTarget!;
+    final remainingMeters = _remainingMetersToTarget();
+    final hasArrived = remainingMeters != null && remainingMeters <= 25.0;
+    final route = _activeRoute;
+
+    return Material(
+      color: AppColors.dynamicSurface,
+      elevation: 8,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.dynamicBorder, width: 1.2),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: hasArrived
+                        ? const Color(0xFF16A34A).withAlpha(28)
+                        : const Color(0xFF1A73E8).withAlpha(28),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    hasArrived
+                        ? Icons.flag_rounded
+                        : (_travelMode == TravelMode.walking
+                              ? Icons.directions_walk_rounded
+                              : Icons.directions_car_rounded),
+                    size: 20,
+                    color: hasArrived
+                        ? const Color(0xFF16A34A)
+                        : const Color(0xFF1A73E8),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        hasArrived
+                            ? 'Arrived near ${target.breed}!'
+                            : 'Directions to ${target.breed}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.dynamicTextPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _isLoadingRoute
+                            ? 'Calculating route...'
+                            : route != null
+                            ? '${route.formattedDuration} (${route.formattedDistance})${route.isOfflineFallback ? ' • Direct bearing' : ''}'
+                            : '${target.barangay}, ${target.city}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.dynamicTextSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'End Route',
+                  onPressed: _stopNavigation,
+                  icon: Icon(
+                    Icons.close_rounded,
+                    color: AppColors.dynamicTextSecondary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                for (final mode in TravelMode.values) ...[
+                  ChoiceChip(
+                    label: Text(mode.label),
+                    selected: _travelMode == mode,
+                    onSelected: (selected) {
+                      if (selected && _travelMode != mode) {
+                        _startNavigationTo(target, mode: mode);
+                      }
+                    },
+                    selectedColor: AppColors.primary.withAlpha(35),
+                    labelStyle: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: _travelMode == mode
+                          ? AppColors.primary
+                          : AppColors.dynamicTextSecondary,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () {
+                    final uri = DirectionsService.googleMapsDirectionsUri(
+                      originLat: origin.latitude,
+                      originLng: origin.longitude,
+                      destinationLat: target.latitude,
+                      destinationLng: target.longitude,
+                      mode: _travelMode,
+                    );
+                    Clipboard.setData(ClipboardData(text: uri.toString()));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Google Maps directions link copied.'),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.map_outlined, size: 16),
+                  label: const Text(
+                    'Maps Link',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                if (route != null && route.steps.isNotEmpty)
+                  IconButton(
+                    tooltip: _showStepsExpanded ? 'Hide steps' : 'Show steps',
+                    onPressed: () {
+                      setState(() {
+                        _showStepsExpanded = !_showStepsExpanded;
+                      });
+                    },
+                    icon: Icon(
+                      _showStepsExpanded
+                          ? Icons.keyboard_arrow_down_rounded
+                          : Icons.keyboard_arrow_up_rounded,
+                      color: AppColors.dynamicTextPrimary,
+                    ),
+                  ),
+              ],
+            ),
+            if (_showStepsExpanded && route != null && route.steps.isNotEmpty)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 130),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.only(top: 6),
+                  itemCount: route.steps.length,
+                  separatorBuilder: (context, index) => Divider(
+                    height: 10,
+                    color: AppColors.dynamicBorder,
+                  ),
+                  itemBuilder: (context, index) {
+                    final step = route.steps[index];
+                    return Row(
+                      children: [
+                        Icon(
+                          Icons.turn_right_rounded,
+                          size: 16,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            step.instruction,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.dynamicTextPrimary,
+                            ),
+                          ),
+                        ),
+                        if (step.distanceMeters > 0)
+                          Text(
+                            step.formattedDistance,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.dynamicTextSecondary,
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

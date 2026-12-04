@@ -295,6 +295,13 @@ Guidelines:
         );
       }
 
+      if (serverMsg != null && serverMsg.isNotEmpty) {
+        return (
+          result: null,
+          error: '$serverMsg (HTTP ${response.statusCode})',
+        );
+      }
+
       return (result: null, error: null);
     } catch (e) {
       debugPrint('Error invoking vision proxy at $proxyUrl: $e');

@@ -13,6 +13,7 @@ import 'package:pokeiring/features/scanner/data/datasources/firebase_sightings_d
 import 'package:pokeiring/features/scanner/data/datasources/gemini_vision_datasource.dart';
 import 'package:pokeiring/features/scanner/data/services/sticker_generator_service.dart';
 import 'package:pokeiring/features/scanner/domain/entities/cat_scan_result.dart';
+import 'package:pokeiring/features/scanner/domain/entities/cat_sighting.dart';
 import 'package:pokeiring/features/scanner/presentation/pages/cat_scanner_page.dart';
 import 'package:pokeiring/features/scanner/presentation/widgets/paw_points_guide_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -106,6 +107,40 @@ void main() {
       expect(result.isCat, isTrue);
       expect(result.breed, equals('Domestic Shorthair (Puspin)'));
       expect(result.quirk, contains('motorcycle seat'));
+
+      await config.clearProxyUrl();
+    });
+
+    test('GeminiVisionDataSource surfaces proxy 5xx error message', () async {
+      final config = AiConfigService.instance;
+      await config.init();
+      await config.clearApiKey();
+      await config.setProxyUrl('https://admin.pokeiring.example/api/vision');
+
+      final mockClient = MockClient((request) async {
+        return http.Response(
+          jsonEncode({
+            'ok': false,
+            'error': 'Vision proxy is not configured on the server.',
+          }),
+          503,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final dataSource = GeminiVisionDataSource(
+        configService: config,
+        httpClient: mockClient,
+      );
+
+      final result = await dataSource.analyzeCatPhoto(
+        Uint8List.fromList([1, 2, 3, 4]),
+      );
+      expect(result.isCat, isFalse);
+      expect(
+        result.rejectionReason,
+        contains('Vision proxy is not configured on the server.'),
+      );
 
       await config.clearProxyUrl();
     });
@@ -234,6 +269,45 @@ void main() {
       expect(updatedTarget.boopsCount, equals(initialBoops + 1));
       expect(updatedTarget.boopedBy, contains('test-user-booper'));
     });
+
+    test(
+      'queues offline sighting in pending outbox, populates geohash, and returns latest sighting',
+      () async {
+        final dataSource = FirebaseSightingsDataSource();
+        final saved = await dataSource.saveSighting(
+          sighting: CatSighting(
+            id: 'offline-outbox-test-1',
+            userId: 'outbox-user',
+            authorName: 'OutboxExplorer',
+            photoUrl: '',
+            stickerUrl: '',
+            latitude: 10.3145,
+            longitude: 123.9725,
+            geohash: '',
+            barangay: 'Bankal',
+            city: 'Lapu-Lapu City',
+            region: 'Central Visayas',
+            country: 'Philippines',
+            breed: 'Calico',
+            coatPattern: 'Calico',
+            dominantColor: 'Orange & White',
+            rarityMultiplier: 1.4,
+            pawPoints: 110,
+            quirk: 'Resting near a bakery.',
+            createdAt: DateTime.now(),
+          ),
+          originalBytes: Uint8List.fromList([1, 2, 3]),
+          stickerBytes: Uint8List.fromList([4, 5, 6]),
+        );
+
+        expect(saved.geohash, isNotEmpty);
+        expect(await dataSource.getPendingUploadCount(), greaterThanOrEqualTo(1));
+
+        final latest = await dataSource.getLatestSighting(userId: 'outbox-user');
+        expect(latest, isNotNull);
+        expect(latest!.id, equals('offline-outbox-test-1'));
+      },
+    );
   });
 
   group('CatScannerPage Widget', () {

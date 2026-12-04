@@ -22,9 +22,9 @@ class AppVersion {
   static const int feature = 33;
   static const int patch = 0;
   static const String flag = 'f'; // f = feature, b = bugfix, r = refactor
-  static const int iteration = 42;
+  static const int iteration = 43;
   static const String stage = 'Pre-Alpha';
-  static const String buildDate = '2026.11.13';
+  static const String buildDate = '2026.12.04';
 
   static const String androidTargetLabel = String.fromEnvironment(
     'ANDROID_TARGET_LABEL',

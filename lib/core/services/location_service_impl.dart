@@ -9,27 +9,27 @@ import 'location_service.dart';
 
 class LocationServiceImpl implements LocationService {
   Future<bool> _isPlatformChannelReady() async {
-    if (kIsWeb) return false;
     try {
       await Geolocator.isLocationServiceEnabled();
       return true;
     } on MissingPluginException {
       return false;
     } catch (_) {
-      return false;
+      return kIsWeb;
     }
   }
 
   @override
   Future<LocationAccessStatus> checkStatus() async {
-    if (kIsWeb) return LocationAccessStatus.granted;
     try {
       final ready = await _isPlatformChannelReady();
       if (!ready) return LocationAccessStatus.granted;
 
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        return LocationAccessStatus.serviceDisabled;
+      if (!kIsWeb) {
+        final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+        if (!serviceEnabled) {
+          return LocationAccessStatus.serviceDisabled;
+        }
       }
 
       final permission = await Geolocator.checkPermission();
@@ -41,14 +41,15 @@ class LocationServiceImpl implements LocationService {
 
   @override
   Future<LocationAccessStatus> requestPermission() async {
-    if (kIsWeb) return LocationAccessStatus.granted;
     try {
       final ready = await _isPlatformChannelReady();
       if (!ready) return LocationAccessStatus.granted;
 
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        return LocationAccessStatus.serviceDisabled;
+      if (!kIsWeb) {
+        final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+        if (!serviceEnabled) {
+          return LocationAccessStatus.serviceDisabled;
+        }
       }
 
       var permission = await Geolocator.checkPermission();
@@ -117,13 +118,14 @@ class LocationServiceImpl implements LocationService {
 
   @override
   Future<UserLocation?> getCurrentLocation() async {
-    if (kIsWeb) return UserLocation.fallback();
-
     try {
       final ready = await _isPlatformChannelReady();
       if (!ready) return UserLocation.fallback();
 
-      final status = await checkStatus();
+      var status = await checkStatus();
+      if (status == LocationAccessStatus.denied && kIsWeb) {
+        status = await requestPermission();
+      }
       if (status != LocationAccessStatus.granted) {
         return UserLocation.fallback();
       }
@@ -133,11 +135,15 @@ class LocationServiceImpl implements LocationService {
         position = await Geolocator.getCurrentPosition(
           locationSettings: const LocationSettings(
             accuracy: LocationAccuracy.high,
-            timeLimit: Duration(seconds: 4),
+            timeLimit: Duration(seconds: 8),
           ),
         );
       } catch (_) {
-        position = await Geolocator.getLastKnownPosition();
+        if (!kIsWeb) {
+          try {
+            position = await Geolocator.getLastKnownPosition();
+          } catch (_) {}
+        }
       }
 
       if (position != null) {
@@ -156,13 +162,6 @@ class LocationServiceImpl implements LocationService {
     StreamSubscription<Position>? subscription;
 
     controller.onListen = () async {
-      if (kIsWeb) {
-        if (!controller.isClosed) {
-          controller.add(UserLocation.fallback());
-        }
-        return;
-      }
-
       final ready = await _isPlatformChannelReady();
       if (!ready || controller.isClosed) {
         if (!controller.isClosed) {

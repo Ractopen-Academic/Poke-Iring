@@ -54,8 +54,11 @@ void main() {
         expect(text.contains('function isAuthenticated()'), isTrue);
         expect(text.contains('function isOwner('), isTrue);
         expect(text.contains('function isBoopUpdate()'), isTrue);
-        expect(text.contains('function isPointsIncrement()'), isTrue);
+        expect(text.contains('function isAuditUpdate()'), isTrue);
+        expect(text.contains('function isPointsIncrement('), isTrue);
         expect(text.contains('function isAdmin()'), isTrue);
+        expect(text.contains('email_verified == true'), isTrue);
+        expect(text.contains('@admin\\.com'), isFalse);
 
         // Collections
         expect(text.contains('match /users/{userId}'), isTrue);

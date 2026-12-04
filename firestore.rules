@@ -13,27 +13,51 @@ service cloud.firestore {
     function isBoopUpdate() {
       return isAuthenticated()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['boopsCount', 'boopedBy'])
+        && resource.data.boopsCount is int
+        && request.resource.data.boopsCount is int
         && request.resource.data.boopsCount == resource.data.boopsCount + 1
-        && request.resource.data.boopedBy.hasAll(resource.data.boopedBy);
+        && resource.data.boopedBy is list
+        && request.resource.data.boopedBy is list
+        && !(request.auth.uid in resource.data.boopedBy)
+        && request.auth.uid in request.resource.data.boopedBy
+        && request.resource.data.boopedBy.hasAll(resource.data.boopedBy)
+        && request.resource.data.boopedBy.size() == resource.data.boopedBy.size() + 1;
     }
 
     function isAuditUpdate() {
       return isAuthenticated()
         && request.auth.uid != resource.data.userId
+        && resource.data.verifiedByUsers is list
+        && resource.data.rejectedByUsers is list
+        && !(request.auth.uid in resource.data.verifiedByUsers)
+        && !(request.auth.uid in resource.data.rejectedByUsers)
         && (
           (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['humanUpvotes', 'verifiedByUsers'])
+            && resource.data.humanUpvotes is int
+            && request.resource.data.humanUpvotes is int
             && request.resource.data.humanUpvotes == resource.data.humanUpvotes + 1
-            && request.resource.data.verifiedByUsers.hasAll(resource.data.verifiedByUsers))
+            && request.resource.data.verifiedByUsers is list
+            && request.auth.uid in request.resource.data.verifiedByUsers
+            && request.resource.data.verifiedByUsers.hasAll(resource.data.verifiedByUsers)
+            && request.resource.data.verifiedByUsers.size() == resource.data.verifiedByUsers.size() + 1)
           ||
           (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['humanDownvotes', 'rejectedByUsers'])
+            && resource.data.humanDownvotes is int
+            && request.resource.data.humanDownvotes is int
             && request.resource.data.humanDownvotes == resource.data.humanDownvotes + 1
-            && request.resource.data.rejectedByUsers.hasAll(resource.data.rejectedByUsers))
+            && request.resource.data.rejectedByUsers is list
+            && request.auth.uid in request.resource.data.rejectedByUsers
+            && request.resource.data.rejectedByUsers.hasAll(resource.data.rejectedByUsers)
+            && request.resource.data.rejectedByUsers.size() == resource.data.rejectedByUsers.size() + 1)
         );
     }
 
-    function isPointsIncrement() {
+    function isPointsIncrement(userId) {
       return isAuthenticated()
+        && request.auth.uid != userId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['totalPawPoints'])
+        && resource.data.totalPawPoints is int
+        && request.resource.data.totalPawPoints is int
         && request.resource.data.totalPawPoints == resource.data.totalPawPoints + 5;
     }
 
@@ -41,10 +65,12 @@ service cloud.firestore {
       return isAuthenticated() && (
         request.auth.token.admin == true ||
         (request.auth.token.email != null && (
-          request.auth.token.email.matches('.*@admin\\.pokeiring\\.com') ||
-          request.auth.token.email.matches('.*@admin\\.com') ||
-          request.auth.token.email.matches('.*@iring\\.ph') ||
-          request.auth.token.email == 'admin@pokeiring.app'
+          request.auth.token.email == 'admin@pokeiring.app' ||
+          request.auth.token.email == 'admin@iring.ph' ||
+          (request.auth.token.email_verified == true && (
+            request.auth.token.email.matches('.*@admin\\.pokeiring\\.com') ||
+            request.auth.token.email.matches('.*@iring\\.ph')
+          ))
         ))
       );
     }
@@ -59,7 +85,7 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isAuthenticated();
       allow create: if isOwner(userId);
-      allow update: if isOwner(userId) || isPointsIncrement();
+      allow update: if isOwner(userId) || isPointsIncrement(userId);
       allow delete: if isOwner(userId);
 
       // Private user photo vault
@@ -93,7 +119,8 @@ service cloud.firestore {
     // Real-time map pins
     match /live_sightings/{docId} {
       allow read: if isAuthenticated();
-      allow write: if isAuthenticated();
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isOwner(resource.data.userId) || isAdmin();
     }
 
     // Shared catalogs (read-only for explorers, write-restricted to admins & server-side tools)

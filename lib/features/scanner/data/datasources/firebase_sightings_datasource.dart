@@ -27,6 +27,9 @@ class FirebaseSightingsDataSource {
       StreamController<List<CatSighting>>.broadcast();
 
   static const String _prefSightingsKey = 'pokeiring_user_spawned_sightings';
+  static const String _prefPendingUploadsKey = 'pokeiring_pending_sighting_uploads';
+  static const int _maxPendingUploads = 10;
+  bool _isSyncingPending = false;
 
   factory FirebaseSightingsDataSource({
     FirebaseFirestore? firestore,
@@ -211,84 +214,219 @@ class FirebaseSightingsDataSource {
     required Uint8List originalBytes,
     required Uint8List stickerBytes,
   }) async {
+    final normalizedSighting = sighting.geohash.isNotEmpty
+        ? sighting
+        : sighting.copyWith(
+            geohash: GeohashUtils.encode(
+              sighting.latitude,
+              sighting.longitude,
+              precision: 7,
+            ),
+          );
+
     if (_isFirebaseAvailable) {
       try {
-        final st = storage ?? FirebaseStorage.instance;
-        final db = firestore ?? FirebaseFirestore.instance;
-
-        // 1. Upload original photo
-        final photoRef = st.ref().child(
-          'sightings/${sighting.userId}/${sighting.id}_full.jpg',
+        final persistedSighting = await _uploadSightingToFirebase(
+          sighting: normalizedSighting,
+          originalBytes: originalBytes,
+          stickerBytes: stickerBytes,
         );
-        await photoRef.putData(
-          originalBytes,
-          SettableMetadata(contentType: 'image/jpeg'),
-        );
-        final photoUrl = await photoRef.getDownloadURL();
-
-        // 2. Upload sticker cutout
-        final stickerRef = st.ref().child(
-          'sightings/${sighting.userId}/${sighting.id}_sticker.png',
-        );
-        await stickerRef.putData(
-          stickerBytes,
-          SettableMetadata(contentType: 'image/png'),
-        );
-        final stickerUrl = await stickerRef.getDownloadURL();
-
-        final awardedPoints = sighting.pawPoints;
-
-        final persistedSighting = sighting.copyWith(
-          photoUrl: photoUrl,
-          stickerUrl: stickerUrl,
-          pawPoints: awardedPoints,
-        );
-
-        // 3. Save sighting document in Firestore
-        await db.collection('sightings').doc(sighting.id).set({
-          ...persistedSighting.toMap(),
-          'createdAt': FieldValue.serverTimestamp(),
-          'location': GeoPoint(sighting.latitude, sighting.longitude),
-        });
-
-        // 4. Atomically increment player totals in users collection
-        await db.collection('users').doc(sighting.userId).set({
-          'totalPawPoints': FieldValue.increment(awardedPoints),
-          'totalSnaps': FieldValue.increment(1),
-          'lastActive': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
 
         unawaited(
           PawQuestsRepositoryImpl.instance.recordCatScan(
-            userId: sighting.userId,
-            breed: sighting.breed,
-            coatPattern: sighting.coatPattern,
-            timestamp: sighting.createdAt,
+            userId: normalizedSighting.userId,
+            breed: normalizedSighting.breed,
+            coatPattern: normalizedSighting.coatPattern,
+            timestamp: normalizedSighting.createdAt,
           ),
         );
         _notifyAchievements(persistedSighting);
 
+        // opportunistically flush any previously queued offline uploads
+        unawaited(syncPendingSightings());
+
         return persistedSighting;
       } catch (e) {
-        debugPrint('Firebase saveSighting error ($e). Saving locally.');
+        debugPrint('Firebase saveSighting error ($e). Queuing for sync.');
+        await _enqueuePendingUpload(
+          sighting: normalizedSighting,
+          originalBytes: originalBytes,
+          stickerBytes: stickerBytes,
+        );
       }
+    } else {
+      await _enqueuePendingUpload(
+        sighting: normalizedSighting,
+        originalBytes: originalBytes,
+        stickerBytes: stickerBytes,
+      );
     }
 
     // Local update & live spawn broadcast
-    _localSightings.removeWhere((s) => s.id == sighting.id);
-    _localSightings.insert(0, sighting);
+    _localSightings.removeWhere((s) => s.id == normalizedSighting.id);
+    _localSightings.insert(0, normalizedSighting);
     unawaited(_persistSightings());
     unawaited(
       PawQuestsRepositoryImpl.instance.recordCatScan(
-        userId: sighting.userId,
-        breed: sighting.breed,
-        coatPattern: sighting.coatPattern,
-        timestamp: sighting.createdAt,
+        userId: normalizedSighting.userId,
+        breed: normalizedSighting.breed,
+        coatPattern: normalizedSighting.coatPattern,
+        timestamp: normalizedSighting.createdAt,
       ),
     );
-    _notifyAchievements(sighting);
+    _notifyAchievements(normalizedSighting);
     _localStreamController.add(List.unmodifiable(_localSightings));
-    return sighting;
+    return normalizedSighting;
+  }
+
+  Future<CatSighting> _uploadSightingToFirebase({
+    required CatSighting sighting,
+    required Uint8List originalBytes,
+    required Uint8List stickerBytes,
+  }) async {
+    final st = storage ?? FirebaseStorage.instance;
+    final db = firestore ?? FirebaseFirestore.instance;
+
+    // 1. Upload original photo
+    final photoRef = st.ref().child(
+      'sightings/${sighting.userId}/${sighting.id}_full.jpg',
+    );
+    await photoRef.putData(
+      originalBytes,
+      SettableMetadata(contentType: 'image/jpeg'),
+    );
+    final photoUrl = await photoRef.getDownloadURL();
+
+    // 2. Upload sticker cutout
+    final stickerRef = st.ref().child(
+      'sightings/${sighting.userId}/${sighting.id}_sticker.png',
+    );
+    await stickerRef.putData(
+      stickerBytes,
+      SettableMetadata(contentType: 'image/png'),
+    );
+    final stickerUrl = await stickerRef.getDownloadURL();
+
+    final awardedPoints = sighting.pawPoints;
+
+    final persistedSighting = sighting.copyWith(
+      photoUrl: photoUrl,
+      stickerUrl: stickerUrl,
+      pawPoints: awardedPoints,
+    );
+
+    // 3. Save sighting document in Firestore
+    await db.collection('sightings').doc(sighting.id).set({
+      ...persistedSighting.toMap(),
+      'createdAt': FieldValue.serverTimestamp(),
+      'location': GeoPoint(sighting.latitude, sighting.longitude),
+    });
+
+    // 4. Atomically increment player totals in users collection
+    await db.collection('users').doc(sighting.userId).set({
+      'totalPawPoints': FieldValue.increment(awardedPoints),
+      'totalSnaps': FieldValue.increment(1),
+      'lastActive': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+
+    return persistedSighting;
+  }
+
+  Future<void> _enqueuePendingUpload({
+    required CatSighting sighting,
+    required Uint8List originalBytes,
+    required Uint8List stickerBytes,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final existing =
+          prefs.getStringList(_prefPendingUploadsKey) ?? <String>[];
+      final entry = jsonEncode({
+        'sighting': sighting.toMap(),
+        'originalBase64': base64Encode(originalBytes),
+        'stickerBase64': base64Encode(stickerBytes),
+      });
+      final filtered = existing.where((raw) {
+        try {
+          final decoded = jsonDecode(raw) as Map<String, dynamic>;
+          final s = decoded['sighting'] as Map<String, dynamic>?;
+          return s?['id'] != sighting.id;
+        } catch (_) {
+          return false;
+        }
+      }).toList();
+      filtered.insert(0, entry);
+      if (filtered.length > _maxPendingUploads) {
+        filtered.removeRange(_maxPendingUploads, filtered.length);
+      }
+      await prefs.setStringList(_prefPendingUploadsKey, filtered);
+    } catch (e) {
+      debugPrint('Failed to queue offline sighting upload: $e');
+    }
+  }
+
+  Future<int> getPendingUploadCount() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return (prefs.getStringList(_prefPendingUploadsKey) ?? const []).length;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// Retries uploading any sightings queued locally while offline or on transient errors.
+  Future<int> syncPendingSightings() async {
+    if (!_isFirebaseAvailable || _isSyncingPending) return 0;
+    _isSyncingPending = true;
+    var syncedCount = 0;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final rawQueue =
+          prefs.getStringList(_prefPendingUploadsKey) ?? const <String>[];
+      if (rawQueue.isEmpty) return 0;
+
+      final remaining = <String>[];
+      for (final raw in rawQueue) {
+        try {
+          final decoded = jsonDecode(raw) as Map<String, dynamic>;
+          final sightingMap = Map<String, dynamic>.from(
+            decoded['sighting'] as Map,
+          );
+          final sighting = CatSighting.fromMap(sightingMap);
+          final originalBytes = base64Decode(
+            decoded['originalBase64'] as String? ?? '',
+          );
+          final stickerBytes = base64Decode(
+            decoded['stickerBase64'] as String? ?? '',
+          );
+          final uploaded = await _uploadSightingToFirebase(
+            sighting: sighting,
+            originalBytes: originalBytes,
+            stickerBytes: stickerBytes,
+          );
+          syncedCount++;
+          final idx = _localSightings.indexWhere((s) => s.id == uploaded.id);
+          if (idx != -1) {
+            _localSightings[idx] = uploaded;
+          }
+        } catch (e) {
+          debugPrint('Pending sighting sync deferred ($e).');
+          remaining.add(raw);
+        }
+      }
+
+      await prefs.setStringList(_prefPendingUploadsKey, remaining);
+      if (syncedCount > 0) {
+        unawaited(_persistSightings());
+        _localStreamController.add(List.unmodifiable(_localSightings));
+      }
+      return syncedCount;
+    } catch (e) {
+      debugPrint('Error syncing pending sightings: $e');
+      return syncedCount;
+    } finally {
+      _isSyncingPending = false;
+    }
   }
 
   Future<void> _loadPersistedSightings() async {
@@ -350,10 +488,46 @@ class FirebaseSightingsDataSource {
     if (_isFirebaseAvailable) {
       try {
         final db = firestore ?? FirebaseFirestore.instance;
+        final useGeohashPrefix =
+            radiusKm > 0 && (latitude != 0 || longitude != 0);
+
+        if (useGeohashPrefix) {
+          // Precision-2 geohash cell (~625km x 1250km) prevents >100 global
+          // sightings in distant regions from crowding out local sightings
+          // while avoiding tight cell-boundary dropouts and needing no composite index.
+          final prefix = GeohashUtils.encode(
+            latitude,
+            longitude,
+            precision: 2,
+          );
+          yield* db
+              .collection('sightings')
+              .where('geohash', isGreaterThanOrEqualTo: prefix)
+              .where('geohash', isLessThanOrEqualTo: '$prefix\uf8ff')
+              .limit(250)
+              .snapshots()
+              .map((snapshot) {
+                final list = snapshot.docs.map((doc) {
+                  final data = doc.data();
+                  data['id'] = doc.id;
+                  if (data['createdAt'] is Timestamp) {
+                    data['createdAt'] = (data['createdAt'] as Timestamp)
+                        .toDate()
+                        .toIso8601String();
+                  }
+                  return CatSighting.fromMap(data);
+                }).toList()
+                  ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+                return filterNearby(list);
+              });
+          return;
+        }
+
         yield* db
             .collection('sightings')
             .orderBy('createdAt', descending: true)
-            .limit(100)
+            .limit(200)
             .snapshots()
             .map((snapshot) {
               final list = snapshot.docs.map((doc) {
@@ -381,6 +555,50 @@ class FirebaseSightingsDataSource {
     yield* _localStreamController.stream.map(
       (list) => List.unmodifiable(filterNearby(list)),
     );
+  }
+
+  /// Returns the single most recent cat sighting (cloud-first, falling back to local).
+  Future<CatSighting?> getLatestSighting({String? userId}) async {
+    if (_isFirebaseAvailable) {
+      try {
+        final db = firestore ?? FirebaseFirestore.instance;
+        Query<Map<String, dynamic>> query = db.collection('sightings');
+        if (userId != null && userId.isNotEmpty) {
+          query = query.where('userId', isEqualTo: userId);
+        }
+        final snap = await query
+            .orderBy('createdAt', descending: true)
+            .limit(1)
+            .get()
+            .timeout(const Duration(seconds: 4));
+        if (snap.docs.isNotEmpty) {
+          final doc = snap.docs.first;
+          final data = doc.data();
+          data['id'] = doc.id;
+          if (data['createdAt'] is Timestamp) {
+            data['createdAt'] = (data['createdAt'] as Timestamp)
+                .toDate()
+                .toIso8601String();
+          }
+          return CatSighting.fromMap(data);
+        }
+      } catch (e) {
+        debugPrint('getLatestSighting Firebase error ($e). Using local.');
+      }
+    }
+
+    final candidates = (userId != null && userId.isNotEmpty)
+        ? _localSightings.where((s) => s.userId == userId).toList()
+        : List<CatSighting>.from(_localSightings);
+    if (candidates.isEmpty) {
+      // Fall back to any most recent sighting across all users if user has none yet
+      if (_localSightings.isEmpty) return null;
+      final sortedAll = List<CatSighting>.from(_localSightings)
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return sortedAll.first;
+    }
+    candidates.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return candidates.first;
   }
 
   Stream<List<CatSighting>> watchSightingsByUser(String userId) async* {
@@ -436,19 +654,28 @@ class FirebaseSightingsDataSource {
       try {
         final db = firestore ?? FirebaseFirestore.instance;
         final docRef = db.collection('sightings').doc(sightingId);
-        final doc = await docRef.get();
-        if (doc.exists) {
+        final result = await db.runTransaction<({bool applied, String? authorId})>((
+          tx,
+        ) async {
+          final doc = await tx.get(docRef);
+          if (!doc.exists) {
+            return (applied: false, authorId: null);
+          }
           final data = doc.data() ?? {};
           final boopedByRaw = data['boopedBy'] as List<dynamic>? ?? const [];
           if (boopedByRaw.map((e) => e.toString()).contains(userId)) {
-            return; // Already booped on server — prevent duplicate point farming
+            return (applied: false, authorId: null);
           }
           final authorId = data['userId']?.toString();
-          await docRef.update({
+          tx.update(docRef, {
             'boopsCount': FieldValue.increment(1),
             'boopedBy': FieldValue.arrayUnion([userId]),
           });
+          return (applied: true, authorId: authorId);
+        });
 
+        if (result.applied) {
+          final authorId = result.authorId;
           // Award +5 community points to author (if not self-booping)
           if (authorId != null && authorId.isNotEmpty && authorId != userId) {
             await db.collection('users').doc(authorId).set({
@@ -467,6 +694,7 @@ class FirebaseSightingsDataSource {
           );
           return;
         }
+        return;
       } catch (e) {
         debugPrint('Firebase boopSighting error ($e). Applying locally.');
       }
@@ -587,29 +815,43 @@ class FirebaseSightingsDataSource {
         final docRef = db.collection('sightings').doc(sightingId);
         final authorId = sighting.userId;
 
-        if (isCat) {
-          await docRef.update({
-            'humanUpvotes': FieldValue.increment(1),
-            'verifiedByUsers': FieldValue.arrayUnion([userId]),
-          });
-          await db.collection('users').doc(userId).set({
-            'totalPawPoints': FieldValue.increment(earnedPoints),
-          }, SetOptions(merge: true));
-          if (authorId.isNotEmpty && authorId != userId) {
-            await db.collection('users').doc(authorId).set({
-              'totalPawPoints': FieldValue.increment(5),
-            }, SetOptions(merge: true));
+        await db.runTransaction<void>((tx) async {
+          final freshDoc = await tx.get(docRef);
+          if (!freshDoc.exists) {
+            throw StateError('Sighting no longer exists.');
           }
-        } else {
-          await docRef.update({
-            'humanDownvotes': FieldValue.increment(1),
-            'rejectedByUsers': FieldValue.arrayUnion([userId]),
-          });
-          await db.collection('users').doc(userId).set({
-            'totalPawPoints': FieldValue.increment(earnedPoints),
+          final freshData = freshDoc.data() ?? {};
+          final verified = (freshData['verifiedByUsers'] as List<dynamic>? ?? [])
+              .map((e) => e.toString());
+          final rejected = (freshData['rejectedByUsers'] as List<dynamic>? ?? [])
+              .map((e) => e.toString());
+          if (verified.contains(userId) || rejected.contains(userId)) {
+            throw StateError('You have already verified this photo.');
+          }
+          if (isCat) {
+            tx.update(docRef, {
+              'humanUpvotes': FieldValue.increment(1),
+              'verifiedByUsers': FieldValue.arrayUnion([userId]),
+            });
+          } else {
+            tx.update(docRef, {
+              'humanDownvotes': FieldValue.increment(1),
+              'rejectedByUsers': FieldValue.arrayUnion([userId]),
+            });
+          }
+        });
+
+        await db.collection('users').doc(userId).set({
+          'totalPawPoints': FieldValue.increment(earnedPoints),
+        }, SetOptions(merge: true));
+        if (isCat && authorId.isNotEmpty && authorId != userId) {
+          await db.collection('users').doc(authorId).set({
+            'totalPawPoints': FieldValue.increment(5),
           }, SetOptions(merge: true));
         }
         return earnedPoints;
+      } on StateError {
+        rethrow;
       } catch (e) {
         debugPrint('Firebase voteSightingAudit error ($e). Applying locally.');
       }

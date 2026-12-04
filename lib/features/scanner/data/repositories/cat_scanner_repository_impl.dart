@@ -108,4 +108,9 @@ class CatScannerRepositoryImpl implements CatScannerRepository {
       isCat: isCat,
     );
   }
+
+  @override
+  Future<CatSighting?> getLatestSighting({String? userId}) {
+    return _firebaseDataSource.getLatestSighting(userId: userId);
+  }
 }

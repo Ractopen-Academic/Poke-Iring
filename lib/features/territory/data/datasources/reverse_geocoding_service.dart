@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../../domain/entities/explorer_territory.dart';
 import 'ph_territory_catalog.dart';
@@ -19,15 +19,19 @@ class ReverseGeocodingService {
   static ReverseGeocodingService get instance => _instance;
 
   final ReverseGeocodeResolver? _customResolver;
+  final http.Client? _httpClient;
 
-  factory ReverseGeocodingService({ReverseGeocodeResolver? customResolver}) {
-    if (customResolver != null) {
-      return ReverseGeocodingService._internal(customResolver);
+  factory ReverseGeocodingService({
+    ReverseGeocodeResolver? customResolver,
+    http.Client? httpClient,
+  }) {
+    if (customResolver != null || httpClient != null) {
+      return ReverseGeocodingService._internal(customResolver, httpClient);
     }
     return _instance;
   }
 
-  ReverseGeocodingService._internal([this._customResolver]);
+  ReverseGeocodingService._internal([this._customResolver, this._httpClient]);
 
   Future<ExplorerTerritory> resolveCoordinates({
     required double latitude,
@@ -41,18 +45,16 @@ class ReverseGeocodingService {
       } catch (_) {}
     }
 
-    // 2. Try Nominatim reverse geocode via network if not in web/test environment
-    if (!kIsWeb) {
-      try {
-        final onlineResolved = await _queryNominatim(latitude, longitude);
-        if (onlineResolved != null) {
-          return onlineResolved;
-        }
-      } catch (e) {
-        debugPrint(
-          'Reverse geocoding network error ($e). Using local fallback.',
-        );
+    // 2. Try Nominatim reverse geocode via cross-platform package:http (works on Mobile, Desktop, and Web)
+    try {
+      final onlineResolved = await _queryNominatim(latitude, longitude);
+      if (onlineResolved != null) {
+        return onlineResolved;
       }
+    } catch (e) {
+      debugPrint(
+        'Reverse geocoding network error ($e). Using local fallback.',
+      );
     }
 
     // 3. Fall back to local catalog bounding boxes
@@ -66,25 +68,24 @@ class ReverseGeocodingService {
     double latitude,
     double longitude,
   ) async {
-    HttpClient? client;
+    final ownsClient = _httpClient == null;
+    final client = _httpClient ?? http.Client();
     try {
-      client = HttpClient();
-      client.connectionTimeout = const Duration(seconds: 4);
-
       final uri = Uri.parse(
         'https://nominatim.openstreetmap.org/reverse?lat=$latitude&lon=$longitude&format=json&zoom=18&addressdetails=1',
       );
 
-      final request = await client.getUrl(uri);
-      request.headers.set('User-Agent', 'PokeIring/1.0 (com.ryme.pokeiring)');
-      request.headers.set('Accept', 'application/json');
+      final headers = <String, String>{
+        'Accept': 'application/json',
+        // Browsers forbid setting User-Agent on XHR/fetch; send on native platforms only.
+        if (!kIsWeb) 'User-Agent': 'PokeIring/1.0 (com.ryme.pokeiring)',
+      };
 
-      final response = await request.close().timeout(
-        const Duration(seconds: 5),
-      );
+      final response = await client
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
-        final responseBody = await response.transform(utf8.decoder).join();
-        final data = jsonDecode(responseBody) as Map<String, dynamic>;
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
         final address = data['address'] as Map<String, dynamic>?;
 
         if (address != null) {
@@ -126,7 +127,9 @@ class ReverseGeocodingService {
     } catch (_) {
       return null;
     } finally {
-      client?.close();
+      if (ownsClient) {
+        client.close();
+      }
     }
     return null;
   }

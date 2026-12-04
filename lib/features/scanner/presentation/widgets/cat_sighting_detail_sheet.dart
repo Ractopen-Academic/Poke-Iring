@@ -11,12 +11,14 @@ class CatSightingDetailSheet extends StatefulWidget {
   final CatSighting sighting;
   final String currentUserId;
   final VoidCallback onBoop;
+  final VoidCallback? onDirections;
 
   const CatSightingDetailSheet({
     super.key,
     required this.sighting,
     required this.currentUserId,
     required this.onBoop,
+    this.onDirections,
   });
 
   static Future<void> show({
@@ -24,6 +26,7 @@ class CatSightingDetailSheet extends StatefulWidget {
     required CatSighting sighting,
     required String currentUserId,
     required VoidCallback onBoop,
+    VoidCallback? onDirections,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -33,6 +36,7 @@ class CatSightingDetailSheet extends StatefulWidget {
         sighting: sighting,
         currentUserId: currentUserId,
         onBoop: onBoop,
+        onDirections: onDirections,
       ),
     );
   }
@@ -99,7 +103,7 @@ class _CatSightingDetailSheetState extends State<CatSightingDetailSheet> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       decoration: BoxDecoration(
         color: AppColors.dynamicSurface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
@@ -107,9 +111,12 @@ class _CatSightingDetailSheetState extends State<CatSightingDetailSheet> {
           top: BorderSide(color: AppColors.dynamicBorder, width: 1.2),
         ),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Center(
             child: Container(
@@ -178,6 +185,19 @@ class _CatSightingDetailSheetState extends State<CatSightingDetailSheet> {
               ),
             ],
           ),
+          if (widget.sighting.photoUrl.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 160),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: _buildStickerImage(widget.sighting.photoUrl),
+                ),
+              ),
+            ),
+          ],
           if (widget.sighting.quirk.isNotEmpty) ...[
             const SizedBox(height: 14),
             Container(
@@ -198,29 +218,62 @@ class _CatSightingDetailSheetState extends State<CatSightingDetailSheet> {
             ),
           ],
           const SizedBox(height: 20),
-          ElevatedButton.icon(
-            onPressed: _hasBooped ? null : _handleBoop,
-            icon: Icon(
-              _hasBooped ? Icons.favorite : Icons.favorite_border_rounded,
-              size: 20,
-            ),
-            label: Text(
-              _hasBooped
-                  ? 'Booped ($_boopsCount)'
-                  : 'Boop this Cat! ($_boopsCount)',
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _hasBooped ? null : _handleBoop,
+                  icon: Icon(
+                    _hasBooped ? Icons.favorite : Icons.favorite_border_rounded,
+                    size: 20,
+                  ),
+                  label: Text(
+                    _hasBooped
+                        ? 'Booped ($_boopsCount)'
+                        : 'Boop Cat ($_boopsCount)',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    elevation: 0,
+                  ),
+                ),
               ),
-              elevation: 0,
-            ),
+              if (widget.onDirections != null) ...[
+                const SizedBox(width: 10),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    widget.onDirections!.call();
+                  },
+                  icon: const Icon(Icons.directions_rounded, size: 20),
+                  label: const Text(
+                    'Directions',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.dynamicTextPrimary,
+                    side: BorderSide(color: AppColors.dynamicBorder, width: 1.4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }

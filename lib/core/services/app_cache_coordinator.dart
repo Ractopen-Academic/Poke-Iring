@@ -10,6 +10,7 @@ import '../../features/leaderboard/data/datasources/firebase_leaderboard_datasou
 import '../../features/leaderboard/domain/entities/leaderboard_entry.dart';
 import '../../features/quests/data/datasources/firebase_quest_datasource.dart';
 import '../../features/quests/domain/entities/quest_template.dart';
+import '../../features/scanner/data/datasources/firebase_sightings_datasource.dart';
 
 /// Detailed report of a cache invalidation and cloud re-synchronization cycle.
 class RecacheReport {
@@ -80,6 +81,13 @@ class AppCacheCoordinator {
       debugPrint('Recache leaderboard error: $e');
     }
 
+    // 5. Flush queued offline sightings if Firebase is reachable
+    try {
+      await FirebaseSightingsDataSource.instance.syncPendingSightings();
+    } catch (e) {
+      debugPrint('Pending sightings sync skipped: $e');
+    }
+
     return RecacheReport(
       syncedCollectionsCount: syncedCount,
       hasNetworkErrors: hasError,
@@ -102,6 +110,9 @@ class AppCacheCoordinator {
       FirebaseQuestDataSource.instance.forceRefreshQuestPool().catchError(
         (_) => const <QuestTemplate>[],
       ),
+      FirebaseSightingsDataSource.instance
+          .syncPendingSightings()
+          .catchError((_) => 0),
     ]);
   }
 

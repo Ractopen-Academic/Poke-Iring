@@ -1,5 +1,6 @@
 class LiveSighting {
   final String id;
+  final String userId;
   final double latitude;
   final double longitude;
   final String breed;
@@ -11,6 +12,7 @@ class LiveSighting {
 
   const LiveSighting({
     required this.id,
+    this.userId = '',
     required this.latitude,
     required this.longitude,
     required this.breed,
@@ -77,6 +79,7 @@ class LiveSighting {
   Map<String, dynamic> toMap() {
     return {
       'id': id,
+      if (userId.isNotEmpty) 'userId': userId,
       'latitude': latitude,
       'longitude': longitude,
       'breed': breed,
@@ -95,6 +98,7 @@ class LiveSighting {
 
     return LiveSighting(
       id: docId,
+      userId: map['userId'] as String? ?? '',
       latitude: (map['latitude'] as num?)?.toDouble() ?? 0.0,
       longitude: (map['longitude'] as num?)?.toDouble() ?? 0.0,
       breed: map['breed'] as String? ?? 'Domestic Shorthair',

@@ -19,6 +19,7 @@ import '../../../../core/widgets/guided_tutorial_overlay.dart';
 import '../../../auth/domain/entities/auth_user.dart';
 import '../../../events/data/repositories/event_repository_impl.dart';
 import '../../../events/domain/repositories/event_repository.dart';
+import '../../../territory/data/datasources/reverse_geocoding_service.dart';
 import '../../../territory/data/services/territory_service_impl.dart';
 import '../../data/repositories/cat_scanner_repository_impl.dart';
 import '../../domain/entities/cat_scan_result.dart';
@@ -414,15 +415,37 @@ class _CatScannerPageState extends State<CatScannerPage> {
       String city = _resolvedCity;
       String region = _resolvedRegion;
       String country = _resolvedCountry;
+
+      // Resolve the neighborhood of the photo's actual GPS coordinates first
+      // so sightings snapped away from home carry their true location label.
+      var geocodedSpot = false;
       try {
-        final territory = await TerritoryServiceImpl.instance
-            .getTerritory(userId)
-            .timeout(const Duration(seconds: 2));
-        if (territory.barangay.isNotEmpty) barangay = territory.barangay;
-        if (territory.city.isNotEmpty) city = territory.city;
-        if (territory.region.isNotEmpty) region = territory.region;
-        if (territory.country.isNotEmpty) country = territory.country;
+        final spotTerritory = await ReverseGeocodingService.instance
+            .resolveCoordinates(
+              latitude: _lockedLatitude,
+              longitude: _lockedLongitude,
+            )
+            .timeout(const Duration(seconds: 3));
+        if (spotTerritory.barangay.isNotEmpty) {
+          barangay = spotTerritory.barangay;
+          geocodedSpot = true;
+        }
+        if (spotTerritory.city.isNotEmpty) city = spotTerritory.city;
+        if (spotTerritory.region.isNotEmpty) region = spotTerritory.region;
+        if (spotTerritory.country.isNotEmpty) country = spotTerritory.country;
       } catch (_) {}
+
+      if (!geocodedSpot) {
+        try {
+          final territory = await TerritoryServiceImpl.instance
+              .getTerritory(userId)
+              .timeout(const Duration(seconds: 2));
+          if (territory.barangay.isNotEmpty) barangay = territory.barangay;
+          if (territory.city.isNotEmpty) city = territory.city;
+          if (territory.region.isNotEmpty) region = territory.region;
+          if (territory.country.isNotEmpty) country = territory.country;
+        } catch (_) {}
+      }
 
       final photoDataUri =
           'data:image/jpeg;base64,${base64Encode(_capturedImageBytes!)}';

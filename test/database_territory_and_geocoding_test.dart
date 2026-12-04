@@ -1,5 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:pokeiring/core/services/location_service.dart';
 import 'package:pokeiring/features/map/domain/entities/user_location.dart';
 import 'package:pokeiring/features/territory/data/datasources/firebase_territory_datasource.dart';
@@ -158,6 +162,37 @@ void main() {
 
         expect(territory.city, equals('Lapu-Lapu City'));
         expect(territory.barangay, equals('Bankal'));
+      },
+    );
+
+    test(
+      'queries Nominatim via cross-platform HTTP client and strips barangay prefix',
+      () async {
+        final mockClient = MockClient((request) async {
+          expect(request.url.host, equals('nominatim.openstreetmap.org'));
+          return http.Response(
+            jsonEncode({
+              'address': {
+                'suburb': 'Barangay Kasambagan',
+                'city': 'Cebu City',
+                'province': 'Cebu',
+                'country': 'Philippines',
+              },
+            }),
+            200,
+          );
+        });
+
+        final service = ReverseGeocodingService(httpClient: mockClient);
+        final territory = await service.resolveCoordinates(
+          latitude: 10.3210,
+          longitude: 123.9110,
+        );
+
+        expect(territory.barangay, equals('Kasambagan'));
+        expect(territory.city, equals('Cebu City'));
+        expect(territory.province, equals('Cebu'));
+        expect(territory.isHomeConfirmed, isTrue);
       },
     );
   });

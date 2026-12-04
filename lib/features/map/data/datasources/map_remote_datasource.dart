@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../../core/constants/app_config.dart';
 import '../../../../core/services/data_purge_service.dart';
@@ -20,13 +21,16 @@ class FirestoreMapDatasource implements MapRemoteDatasource {
   @override
   Stream<List<LiveSighting>> getActiveSightingsStream() {
     if (AppConfig.keepMapSightingsAlive) {
-      return _firestore.collection('live_sightings').snapshots().map((
-        snapshot,
-      ) {
-        return snapshot.docs.map((doc) {
-          return LiveSighting.fromMap(doc.data(), doc.id);
-        }).toList();
-      });
+      return _firestore
+          .collection('live_sightings')
+          .orderBy('createdAt', descending: true)
+          .limit(150)
+          .snapshots()
+          .map((snapshot) {
+            return snapshot.docs.map((doc) {
+              return LiveSighting.fromMap(doc.data(), doc.id);
+            }).toList();
+          });
     }
     return _firestore
         .collection('live_sightings')
@@ -34,6 +38,7 @@ class FirestoreMapDatasource implements MapRemoteDatasource {
           'expiresAt',
           isGreaterThanOrEqualTo: DateTime.now().toUtc().toIso8601String(),
         )
+        .limit(150)
         .snapshots()
         .map((snapshot) {
           return snapshot.docs.map((doc) {
@@ -44,10 +49,17 @@ class FirestoreMapDatasource implements MapRemoteDatasource {
 
   @override
   Future<void> dropSighting(LiveSighting sighting) async {
+    final map = sighting.toMap();
+    if ((map['userId'] as String? ?? '').isEmpty) {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid != null && uid.isNotEmpty) {
+        map['userId'] = uid;
+      }
+    }
     await _firestore
         .collection('live_sightings')
         .doc(sighting.id)
-        .set(sighting.toMap());
+        .set(map);
   }
 }
 
