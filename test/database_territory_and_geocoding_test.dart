@@ -165,36 +165,33 @@ void main() {
       },
     );
 
-    test(
-      'queries Nominatim via cross-platform HTTP client and strips barangay prefix',
-      () async {
-        final mockClient = MockClient((request) async {
-          expect(request.url.host, equals('nominatim.openstreetmap.org'));
-          return http.Response(
-            jsonEncode({
-              'address': {
-                'suburb': 'Barangay Kasambagan',
-                'city': 'Cebu City',
-                'province': 'Cebu',
-                'country': 'Philippines',
-              },
-            }),
-            200,
-          );
-        });
-
-        final service = ReverseGeocodingService(httpClient: mockClient);
-        final territory = await service.resolveCoordinates(
-          latitude: 10.3210,
-          longitude: 123.9110,
+    test('queries Nominatim via cross-platform HTTP client and strips barangay prefix', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.url.host, equals('nominatim.openstreetmap.org'));
+        return http.Response(
+          jsonEncode({
+            'address': {
+              'suburb': 'Barangay Kasambagan',
+              'city': 'Cebu City',
+              'province': 'Cebu',
+              'country': 'Philippines',
+            },
+          }),
+          200,
         );
+      });
 
-        expect(territory.barangay, equals('Kasambagan'));
-        expect(territory.city, equals('Cebu City'));
-        expect(territory.province, equals('Cebu'));
-        expect(territory.isHomeConfirmed, isTrue);
-      },
-    );
+      final service = ReverseGeocodingService(httpClient: mockClient);
+      final territory = await service.resolveCoordinates(
+        latitude: 10.3210,
+        longitude: 123.9110,
+      );
+
+      expect(territory.barangay, equals('Kasambagan'));
+      expect(territory.city, equals('Cebu City'));
+      expect(territory.province, equals('Cebu'));
+      expect(territory.isHomeConfirmed, isTrue);
+    });
   });
 
   group('TerritoryServiceImpl GPS Integration', () {

@@ -110,9 +110,9 @@ class AppCacheCoordinator {
       FirebaseQuestDataSource.instance.forceRefreshQuestPool().catchError(
         (_) => const <QuestTemplate>[],
       ),
-      FirebaseSightingsDataSource.instance
-          .syncPendingSightings()
-          .catchError((_) => 0),
+      FirebaseSightingsDataSource.instance.syncPendingSightings().catchError(
+        (_) => 0,
+      ),
     ]);
   }
 

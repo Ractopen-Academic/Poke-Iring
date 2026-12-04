@@ -27,7 +27,8 @@ class FirebaseSightingsDataSource {
       StreamController<List<CatSighting>>.broadcast();
 
   static const String _prefSightingsKey = 'pokeiring_user_spawned_sightings';
-  static const String _prefPendingUploadsKey = 'pokeiring_pending_sighting_uploads';
+  static const String _prefPendingUploadsKey =
+      'pokeiring_pending_sighting_uploads';
   static const int _maxPendingUploads = 10;
   bool _isSyncingPending = false;
 
@@ -495,11 +496,7 @@ class FirebaseSightingsDataSource {
           // Precision-2 geohash cell (~625km x 1250km) prevents >100 global
           // sightings in distant regions from crowding out local sightings
           // while avoiding tight cell-boundary dropouts and needing no composite index.
-          final prefix = GeohashUtils.encode(
-            latitude,
-            longitude,
-            precision: 2,
-          );
+          final prefix = GeohashUtils.encode(latitude, longitude, precision: 2);
           yield* db
               .collection('sightings')
               .where('geohash', isGreaterThanOrEqualTo: prefix)
@@ -516,8 +513,7 @@ class FirebaseSightingsDataSource {
                         .toIso8601String();
                   }
                   return CatSighting.fromMap(data);
-                }).toList()
-                  ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+                }).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
                 return filterNearby(list);
               });
@@ -654,25 +650,25 @@ class FirebaseSightingsDataSource {
       try {
         final db = firestore ?? FirebaseFirestore.instance;
         final docRef = db.collection('sightings').doc(sightingId);
-        final result = await db.runTransaction<({bool applied, String? authorId})>((
-          tx,
-        ) async {
-          final doc = await tx.get(docRef);
-          if (!doc.exists) {
-            return (applied: false, authorId: null);
-          }
-          final data = doc.data() ?? {};
-          final boopedByRaw = data['boopedBy'] as List<dynamic>? ?? const [];
-          if (boopedByRaw.map((e) => e.toString()).contains(userId)) {
-            return (applied: false, authorId: null);
-          }
-          final authorId = data['userId']?.toString();
-          tx.update(docRef, {
-            'boopsCount': FieldValue.increment(1),
-            'boopedBy': FieldValue.arrayUnion([userId]),
-          });
-          return (applied: true, authorId: authorId);
-        });
+        final result = await db
+            .runTransaction<({bool applied, String? authorId})>((tx) async {
+              final doc = await tx.get(docRef);
+              if (!doc.exists) {
+                return (applied: false, authorId: null);
+              }
+              final data = doc.data() ?? {};
+              final boopedByRaw =
+                  data['boopedBy'] as List<dynamic>? ?? const [];
+              if (boopedByRaw.map((e) => e.toString()).contains(userId)) {
+                return (applied: false, authorId: null);
+              }
+              final authorId = data['userId']?.toString();
+              tx.update(docRef, {
+                'boopsCount': FieldValue.increment(1),
+                'boopedBy': FieldValue.arrayUnion([userId]),
+              });
+              return (applied: true, authorId: authorId);
+            });
 
         if (result.applied) {
           final authorId = result.authorId;
@@ -821,10 +817,14 @@ class FirebaseSightingsDataSource {
             throw StateError('Sighting no longer exists.');
           }
           final freshData = freshDoc.data() ?? {};
-          final verified = (freshData['verifiedByUsers'] as List<dynamic>? ?? [])
-              .map((e) => e.toString());
-          final rejected = (freshData['rejectedByUsers'] as List<dynamic>? ?? [])
-              .map((e) => e.toString());
+          final verified =
+              (freshData['verifiedByUsers'] as List<dynamic>? ?? []).map(
+                (e) => e.toString(),
+              );
+          final rejected =
+              (freshData['rejectedByUsers'] as List<dynamic>? ?? []).map(
+                (e) => e.toString(),
+              );
           if (verified.contains(userId) || rejected.contains(userId)) {
             throw StateError('You have already verified this photo.');
           }

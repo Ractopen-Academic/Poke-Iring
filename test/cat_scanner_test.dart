@@ -270,44 +270,41 @@ void main() {
       expect(updatedTarget.boopedBy, contains('test-user-booper'));
     });
 
-    test(
-      'queues offline sighting in pending outbox, populates geohash, and returns latest sighting',
-      () async {
-        final dataSource = FirebaseSightingsDataSource();
-        final saved = await dataSource.saveSighting(
-          sighting: CatSighting(
-            id: 'offline-outbox-test-1',
-            userId: 'outbox-user',
-            authorName: 'OutboxExplorer',
-            photoUrl: '',
-            stickerUrl: '',
-            latitude: 10.3145,
-            longitude: 123.9725,
-            geohash: '',
-            barangay: 'Bankal',
-            city: 'Lapu-Lapu City',
-            region: 'Central Visayas',
-            country: 'Philippines',
-            breed: 'Calico',
-            coatPattern: 'Calico',
-            dominantColor: 'Orange & White',
-            rarityMultiplier: 1.4,
-            pawPoints: 110,
-            quirk: 'Resting near a bakery.',
-            createdAt: DateTime.now(),
-          ),
-          originalBytes: Uint8List.fromList([1, 2, 3]),
-          stickerBytes: Uint8List.fromList([4, 5, 6]),
-        );
+    test('queues offline sighting in pending outbox, populates geohash, and returns latest sighting', () async {
+      final dataSource = FirebaseSightingsDataSource();
+      final saved = await dataSource.saveSighting(
+        sighting: CatSighting(
+          id: 'offline-outbox-test-1',
+          userId: 'outbox-user',
+          authorName: 'OutboxExplorer',
+          photoUrl: '',
+          stickerUrl: '',
+          latitude: 10.3145,
+          longitude: 123.9725,
+          geohash: '',
+          barangay: 'Bankal',
+          city: 'Lapu-Lapu City',
+          region: 'Central Visayas',
+          country: 'Philippines',
+          breed: 'Calico',
+          coatPattern: 'Calico',
+          dominantColor: 'Orange & White',
+          rarityMultiplier: 1.4,
+          pawPoints: 110,
+          quirk: 'Resting near a bakery.',
+          createdAt: DateTime.now(),
+        ),
+        originalBytes: Uint8List.fromList([1, 2, 3]),
+        stickerBytes: Uint8List.fromList([4, 5, 6]),
+      );
 
-        expect(saved.geohash, isNotEmpty);
-        expect(await dataSource.getPendingUploadCount(), greaterThanOrEqualTo(1));
+      expect(saved.geohash, isNotEmpty);
+      expect(await dataSource.getPendingUploadCount(), greaterThanOrEqualTo(1));
 
-        final latest = await dataSource.getLatestSighting(userId: 'outbox-user');
-        expect(latest, isNotNull);
-        expect(latest!.id, equals('offline-outbox-test-1'));
-      },
-    );
+      final latest = await dataSource.getLatestSighting(userId: 'outbox-user');
+      expect(latest, isNotNull);
+      expect(latest!.id, equals('offline-outbox-test-1'));
+    });
   });
 
   group('CatScannerPage Widget', () {

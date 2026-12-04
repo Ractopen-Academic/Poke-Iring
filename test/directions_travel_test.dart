@@ -175,28 +175,28 @@ void main() {
       expect(route.formattedDistance, equals('480 m'));
       expect(route.formattedDuration, equals('6 min'));
       expect(route.steps.length, equals(3));
-      expect(
-        route.steps[1].instruction,
-        equals('Turn left onto Bankal Road'),
-      );
+      expect(route.steps[1].instruction, equals('Turn left onto Bankal Road'));
       expect(route.steps[2].instruction, equals('Arrive at the cat sighting'));
     });
 
-    test('falls back to direct bearing route when offline or OSRM fails', () async {
-      final mockClient = MockClient((_) async => http.Response('error', 503));
-      final service = DirectionsService(httpClient: mockClient);
+    test(
+      'falls back to direct bearing route when offline or OSRM fails',
+      () async {
+        final mockClient = MockClient((_) async => http.Response('error', 503));
+        final service = DirectionsService(httpClient: mockClient);
 
-      final route = await service.getRoute(
-        origin: const LatLng(10.3140, 123.9720),
-        destination: const LatLng(10.3200, 123.9780),
-        mode: TravelMode.driving,
-      );
+        final route = await service.getRoute(
+          origin: const LatLng(10.3140, 123.9720),
+          destination: const LatLng(10.3200, 123.9780),
+          mode: TravelMode.driving,
+        );
 
-      expect(route.isOfflineFallback, isTrue);
-      expect(route.points.length, equals(2));
-      expect(route.distanceMeters, greaterThan(500));
-      expect(route.steps.first.instruction, contains('Head northeast'));
-    });
+        expect(route.isOfflineFallback, isTrue);
+        expect(route.points.length, equals(2));
+        expect(route.distanceMeters, greaterThan(500));
+        expect(route.steps.first.instruction, contains('Head northeast'));
+      },
+    );
 
     test('builds valid Google Maps external directions URI', () {
       final uri = DirectionsService.googleMapsDirectionsUri(
@@ -215,51 +215,52 @@ void main() {
   });
 
   group('Travel to Cat Sighting UI', () {
-    testWidgets('CatSightingDetailSheet shows Directions button and fires callback', (
-      tester,
-    ) async {
-      var directionsTapped = false;
-      final sighting = CatSighting(
-        id: 'detail-sighting-1',
-        userId: 'u1',
-        authorName: 'WhiskersAce',
-        photoUrl: '',
-        stickerUrl: '',
-        latitude: 10.3155,
-        longitude: 123.9730,
-        geohash: 'w721x',
-        barangay: 'Bankal',
-        city: 'Lapu-Lapu City',
-        region: 'Central Visayas',
-        country: 'Philippines',
-        breed: 'Calico (Puspin)',
-        coatPattern: 'Calico',
-        dominantColor: 'Orange, Black & White',
-        rarityMultiplier: 1.4,
-        pawPoints: 120,
-        quirk: 'Sunbathing near the gate.',
-        createdAt: DateTime.now(),
-      );
+    testWidgets(
+      'CatSightingDetailSheet shows Directions button and fires callback',
+      (tester) async {
+        var directionsTapped = false;
+        final sighting = CatSighting(
+          id: 'detail-sighting-1',
+          userId: 'u1',
+          authorName: 'WhiskersAce',
+          photoUrl: '',
+          stickerUrl: '',
+          latitude: 10.3155,
+          longitude: 123.9730,
+          geohash: 'w721x',
+          barangay: 'Bankal',
+          city: 'Lapu-Lapu City',
+          region: 'Central Visayas',
+          country: 'Philippines',
+          breed: 'Calico (Puspin)',
+          coatPattern: 'Calico',
+          dominantColor: 'Orange, Black & White',
+          rarityMultiplier: 1.4,
+          pawPoints: 120,
+          quirk: 'Sunbathing near the gate.',
+          createdAt: DateTime.now(),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: CatSightingDetailSheet(
-              sighting: sighting,
-              currentUserId: 'u2',
-              onBoop: () {},
-              onDirections: () => directionsTapped = true,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: CatSightingDetailSheet(
+                sighting: sighting,
+                currentUserId: 'u2',
+                onBoop: () {},
+                onDirections: () => directionsTapped = true,
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Directions'), findsOneWidget);
-      await tester.tap(find.text('Directions'));
-      await tester.pumpAndSettle();
-      expect(directionsTapped, isTrue);
-    });
+        expect(find.text('Directions'), findsOneWidget);
+        await tester.tap(find.text('Directions'));
+        await tester.pumpAndSettle();
+        expect(directionsTapped, isTrue);
+      },
+    );
 
     testWidgets(
       'Tapping a cat marker on LiveMapPage opens sheet and starts directions on tap',
@@ -285,7 +286,10 @@ void main() {
                           'distance': 620.0,
                           'duration': 420.0,
                           'name': 'Bankal Main Street',
-                          'maneuver': {'type': 'depart', 'modifier': 'straight'},
+                          'maneuver': {
+                            'type': 'depart',
+                            'modifier': 'straight',
+                          },
                         },
                       ],
                     },

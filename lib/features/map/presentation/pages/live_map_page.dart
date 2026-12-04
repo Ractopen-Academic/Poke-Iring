@@ -530,7 +530,8 @@ class _LiveMapPageState extends State<LiveMapPage>
                                       userId: widget.currentUserId,
                                     );
                                   },
-                                  onDirections: () => _startNavigationTo(sighting),
+                                  onDirections: () =>
+                                      _startNavigationTo(sighting),
                                 );
                               },
                             ),
@@ -842,10 +843,8 @@ class _LiveMapPageState extends State<LiveMapPage>
                   shrinkWrap: true,
                   padding: const EdgeInsets.only(top: 6),
                   itemCount: route.steps.length,
-                  separatorBuilder: (context, index) => Divider(
-                    height: 10,
-                    color: AppColors.dynamicBorder,
-                  ),
+                  separatorBuilder: (context, index) =>
+                      Divider(height: 10, color: AppColors.dynamicBorder),
                   itemBuilder: (context, index) {
                     final step = route.steps[index];
                     return Row(

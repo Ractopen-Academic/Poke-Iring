@@ -56,10 +56,7 @@ class FirestoreMapDatasource implements MapRemoteDatasource {
         map['userId'] = uid;
       }
     }
-    await _firestore
-        .collection('live_sightings')
-        .doc(sighting.id)
-        .set(map);
+    await _firestore.collection('live_sightings').doc(sighting.id).set(map);
   }
 }
 

@@ -423,7 +423,11 @@ class _DashboardPageState extends State<DashboardPage> {
                   const SizedBox(height: 14),
                   Column(
                     children: [
-                      for (var i = 0; i < AppVersion.apkTargets.length; i += 2) ...[
+                      for (
+                        var i = 0;
+                        i < AppVersion.apkTargets.length;
+                        i += 2
+                      ) ...[
                         if (i > 0) const SizedBox(height: 6),
                         Row(
                           children: [

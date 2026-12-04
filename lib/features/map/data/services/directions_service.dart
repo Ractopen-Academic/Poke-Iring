@@ -133,10 +133,8 @@ class DirectionsService {
               .whereType<List>()
               .where((c) => c.length >= 2)
               .map(
-                (c) => LatLng(
-                  (c[1] as num).toDouble(),
-                  (c[0] as num).toDouble(),
-                ),
+                (c) =>
+                    LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()),
               )
               .toList();
 
@@ -162,7 +160,12 @@ class DirectionsService {
               durationSeconds: durationSeconds,
               steps: steps.isNotEmpty
                   ? steps
-                  : _fallbackSteps(origin, destination, distanceMeters, durationSeconds),
+                  : _fallbackSteps(
+                      origin,
+                      destination,
+                      distanceMeters,
+                      durationSeconds,
+                    ),
               mode: mode,
               isOfflineFallback: false,
             );
@@ -216,7 +219,8 @@ class DirectionsService {
       final steps = leg['steps'] as List<dynamic>? ?? const [];
       for (final rawStep in steps) {
         if (rawStep is! Map) continue;
-        final maneuver = rawStep['maneuver'] as Map<String, dynamic>? ?? const {};
+        final maneuver =
+            rawStep['maneuver'] as Map<String, dynamic>? ?? const {};
         final type = (maneuver['type'] as String? ?? 'continue').toLowerCase();
         final modifier = (maneuver['modifier'] as String? ?? '').toLowerCase();
         final roadName = (rawStep['name'] as String? ?? '').trim();

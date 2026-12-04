@@ -52,9 +52,7 @@ class ReverseGeocodingService {
         return onlineResolved;
       }
     } catch (e) {
-      debugPrint(
-        'Reverse geocoding network error ($e). Using local fallback.',
-      );
+      debugPrint('Reverse geocoding network error ($e). Using local fallback.');
     }
 
     // 3. Fall back to local catalog bounding boxes
